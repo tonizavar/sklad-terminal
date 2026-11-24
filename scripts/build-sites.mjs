@@ -55,7 +55,7 @@ await writeFile("dist/server/wrangler.json", JSON.stringify({
   compatibility_date: "2025-09-01",
   compatibility_flags: ["nodejs_compat"],
   d1_databases: [{
-    binding: project.d1.binding,
+    binding: project.d1,
     database_name: "sklad-terminal",
     database_id: "00000000-0000-4000-8000-000000000000",
     migrations_dir: "../../drizzle",
