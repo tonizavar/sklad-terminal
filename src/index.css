@@ -3,233 +3,6 @@
 @tailwind utilities;
 
 @layer base {
-  /* Базовые токены: тёмный «Терминал» — он же тема по умолчанию */
-  :root,
-  [data-theme="terminal"] {
-    --background: 0 0% 5.5%;
-    --foreground: 0 0% 96%;
-    --card: 0 0% 8.5%;
-    --card-foreground: 0 0% 96%;
-    --popover: 0 0% 9%;
-    --popover-foreground: 0 0% 96%;
-    --primary: 58 100% 51%;
-    --primary-foreground: 0 0% 4%;
-    --secondary: 0 0% 13%;
-    --secondary-foreground: 0 0% 96%;
-    --muted: 0 0% 13%;
-    --muted-foreground: 0 0% 60%;
-    --accent: 58 100% 51%;
-    --accent-foreground: 0 0% 4%;
-    --destructive: 3 100% 59%;
-    --destructive-foreground: 0 0% 4%;
-    --border: 0 0% 16.5%;
-    --input: 0 0% 20%;
-    --ring: 58 100% 51%;
-    --radius: 0.375rem;
-    --sidebar-background: 0 0% 7%;
-    --sidebar-foreground: 0 0% 96%;
-    --sidebar-primary: 58 100% 51%;
-    --sidebar-primary-foreground: 0 0% 4%;
-    --sidebar-accent: 0 0% 13%;
-    --sidebar-accent-foreground: 0 0% 96%;
-    --sidebar-border: 0 0% 16.5%;
-    --sidebar-ring: 58 100% 51%;
-    color-scheme: dark;
-
-    /* Статусы парка */
-    --st-free: 152 76% 52%;
-    --st-issued: 58 100% 51%;
-    --st-repair: 24 100% 50%;
-    --st-debt: 3 100% 59%;
-  }
-
-  /* 2. Янтарь — тёплая тёмная, янтарный акцент */
-  [data-theme="amber"] {
-    --background: 28 22% 6%;
-    --foreground: 35 30% 94%;
-    --card: 28 20% 9%;
-    --card-foreground: 35 30% 94%;
-    --popover: 28 20% 10%;
-    --popover-foreground: 35 30% 94%;
-    --primary: 40 100% 50%;
-    --primary-foreground: 30 40% 6%;
-    --secondary: 28 16% 14%;
-    --secondary-foreground: 35 30% 94%;
-    --muted: 28 16% 14%;
-    --muted-foreground: 32 12% 58%;
-    --accent: 40 100% 50%;
-    --accent-foreground: 30 40% 6%;
-    --destructive: 5 90% 56%;
-    --destructive-foreground: 30 40% 6%;
-    --border: 30 14% 18%;
-    --input: 30 14% 22%;
-    --ring: 40 100% 50%;
-    --sidebar-background: 28 20% 8%;
-    --sidebar-foreground: 35 30% 94%;
-    --sidebar-primary: 40 100% 50%;
-    --sidebar-primary-foreground: 30 40% 6%;
-    --sidebar-accent: 28 16% 14%;
-    --sidebar-accent-foreground: 35 30% 94%;
-    --sidebar-border: 30 14% 18%;
-    --sidebar-ring: 40 100% 50%;
-    color-scheme: dark;
-
-    --st-free: 145 60% 50%;
-    --st-issued: 40 100% 50%;
-    --st-repair: 20 95% 52%;
-    --st-debt: 5 90% 56%;
-  }
-
-  /* 3. Сигнал — тёмная сталь, циановый акцент */
-  [data-theme="signal"] {
-    --background: 215 22% 6%;
-    --foreground: 200 25% 95%;
-    --card: 215 20% 9%;
-    --card-foreground: 200 25% 95%;
-    --popover: 215 20% 10%;
-    --popover-foreground: 200 25% 95%;
-    --primary: 187 100% 45%;
-    --primary-foreground: 215 40% 6%;
-    --secondary: 215 16% 14%;
-    --secondary-foreground: 200 25% 95%;
-    --muted: 215 16% 14%;
-    --muted-foreground: 210 12% 58%;
-    --accent: 187 100% 45%;
-    --accent-foreground: 215 40% 6%;
-    --destructive: 355 85% 58%;
-    --destructive-foreground: 215 40% 6%;
-    --border: 215 14% 18%;
-    --input: 215 14% 22%;
-    --ring: 187 100% 45%;
-    --sidebar-background: 215 20% 8%;
-    --sidebar-foreground: 200 25% 95%;
-    --sidebar-primary: 187 100% 45%;
-    --sidebar-primary-foreground: 215 40% 6%;
-    --sidebar-accent: 215 16% 14%;
-    --sidebar-accent-foreground: 200 25% 95%;
-    --sidebar-border: 215 14% 18%;
-    --sidebar-ring: 187 100% 45%;
-    color-scheme: dark;
-
-    --st-free: 150 70% 48%;
-    --st-issued: 187 100% 45%;
-    --st-repair: 265 80% 65%;
-    --st-debt: 355 85% 58%;
-  }
-
-  /* 4. Бригада — глубокий зелёный, лаймовый акцент */
-  [data-theme="brigade"] {
-    --background: 155 25% 5%;
-    --foreground: 120 20% 94%;
-    --card: 155 22% 8%;
-    --card-foreground: 120 20% 94%;
-    --popover: 155 22% 9%;
-    --popover-foreground: 120 20% 94%;
-    --primary: 85 90% 52%;
-    --primary-foreground: 155 45% 6%;
-    --secondary: 155 15% 13%;
-    --secondary-foreground: 120 20% 94%;
-    --muted: 155 15% 13%;
-    --muted-foreground: 140 10% 56%;
-    --accent: 85 90% 52%;
-    --accent-foreground: 155 45% 6%;
-    --destructive: 8 85% 56%;
-    --destructive-foreground: 155 45% 6%;
-    --border: 150 13% 17%;
-    --input: 150 13% 21%;
-    --ring: 85 90% 52%;
-    --sidebar-background: 155 22% 7%;
-    --sidebar-foreground: 120 20% 94%;
-    --sidebar-primary: 85 90% 52%;
-    --sidebar-primary-foreground: 155 45% 6%;
-    --sidebar-accent: 155 15% 13%;
-    --sidebar-accent-foreground: 120 20% 94%;
-    --sidebar-border: 150 13% 17%;
-    --sidebar-ring: 85 90% 52%;
-    color-scheme: dark;
-
-    --st-free: 152 80% 48%;
-    --st-issued: 85 90% 52%;
-    --st-repair: 35 95% 52%;
-    --st-debt: 8 85% 56%;
-  }
-
-  /* 5. Пост — индустриальный графит, оранжевый акцент */
-  [data-theme="post"] {
-    --background: 220 10% 9%;
-    --foreground: 30 15% 93%;
-    --card: 220 9% 12%;
-    --card-foreground: 30 15% 93%;
-    --popover: 220 9% 13%;
-    --popover-foreground: 30 15% 93%;
-    --primary: 22 100% 52%;
-    --primary-foreground: 220 20% 8%;
-    --secondary: 220 8% 17%;
-    --secondary-foreground: 30 15% 93%;
-    --muted: 220 8% 17%;
-    --muted-foreground: 220 6% 58%;
-    --accent: 22 100% 52%;
-    --accent-foreground: 220 20% 8%;
-    --destructive: 0 80% 56%;
-    --destructive-foreground: 220 20% 8%;
-    --border: 220 7% 20%;
-    --input: 220 7% 24%;
-    --ring: 22 100% 52%;
-    --sidebar-background: 220 9% 11%;
-    --sidebar-foreground: 30 15% 93%;
-    --sidebar-primary: 22 100% 52%;
-    --sidebar-primary-foreground: 220 20% 8%;
-    --sidebar-accent: 220 8% 17%;
-    --sidebar-accent-foreground: 30 15% 93%;
-    --sidebar-border: 220 7% 20%;
-    --sidebar-ring: 22 100% 52%;
-    color-scheme: dark;
-
-    --st-free: 148 65% 46%;
-    --st-issued: 48 100% 50%;
-    --st-repair: 22 100% 52%;
-    --st-debt: 0 80% 56%;
-  }
-
-  /* 6. Кварц — светлая дневная */
-  [data-theme="quartz"] {
-    --background: 40 14% 95%;
-    --foreground: 220 15% 12%;
-    --card: 40 18% 98%;
-    --card-foreground: 220 15% 12%;
-    --popover: 40 18% 98%;
-    --popover-foreground: 220 15% 12%;
-    --primary: 215 85% 38%;
-    --primary-foreground: 40 30% 98%;
-    --secondary: 40 8% 90%;
-    --secondary-foreground: 220 15% 12%;
-    --muted: 40 8% 90%;
-    --muted-foreground: 220 9% 34%;
-    --accent: 215 85% 38%;
-    --accent-foreground: 40 30% 98%;
-    --destructive: 0 72% 44%;
-    --destructive-foreground: 40 30% 98%;
-    --border: 35 10% 78%;
-    --input: 35 12% 60%;
-    --ring: 215 85% 38%;
-    --sidebar-background: 40 12% 93%;
-    --sidebar-foreground: 220 15% 12%;
-    --sidebar-primary: 215 85% 38%;
-    --sidebar-primary-foreground: 40 30% 98%;
-    --sidebar-accent: 40 8% 90%;
-    --sidebar-accent-foreground: 220 15% 12%;
-    --sidebar-border: 35 10% 78%;
-    --sidebar-ring: 215 85% 38%;
-    color-scheme: light;
-
-    --st-free: 152 80% 26%;
-    --st-issued: 42 100% 30%;
-    --st-repair: 22 95% 40%;
-    --st-debt: 0 75% 42%;
-  }
-}
-
-@layer base {
   * {
     @apply border-border;
   }
@@ -355,13 +128,6 @@ body {
     hsl(var(--background));
   background-attachment: fixed;
   letter-spacing: -0.01em;
-}
-
-[data-theme="quartz"] body {
-  background:
-    radial-gradient(ellipse 65% 45% at 4% -8%, hsl(var(--primary) / 0.1), transparent 72%),
-    radial-gradient(ellipse 50% 45% at 100% 12%, 228 74% 91%, transparent 72%),
-    hsl(var(--background));
 }
 
 ::selection {
@@ -524,11 +290,6 @@ body {
 .tool-button:hover {
   border-color: hsl(var(--border) / 0.7);
   background: hsl(var(--secondary) / 0.6);
-}
-
-.theme-picker {
-  border-color: hsl(var(--border) / 0.65);
-  font-size: 12px;
 }
 
 .clock-chip {
@@ -1637,13 +1398,6 @@ body {
     font-size: 8px;
   }
 
-  .theme-picker {
-    width: 38px;
-    justify-content: center;
-    padding: 0;
-  }
-
-  .theme-picker-label,
   .clock-label {
     display: none;
   }

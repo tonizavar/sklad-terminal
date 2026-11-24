@@ -6,12 +6,9 @@ import './index.css'
 import './modern.css'
 import './wow.css'
 import './gta.css'
-import './arena.css'
 import { TRPCProvider } from "@/providers/trpc"
 import App from './App.tsx'
-import { applyTheme, currentTheme } from "@/lib/themes"
 
-applyTheme(currentTheme())
 localStorage.removeItem("sklad.design")
 delete document.documentElement.dataset.design
 

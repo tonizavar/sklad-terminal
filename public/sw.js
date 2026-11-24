@@ -1,4 +1,4 @@
-const CACHE = "sklad-static-v1";
+const CACHE = "sklad-static-v2";
 const STATIC_TYPES = ["style", "script", "font", "image", "manifest"];
 
 self.addEventListener("install", () => self.skipWaiting());

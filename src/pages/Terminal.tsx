@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { keepPreviousData } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import { trpc } from "@/providers/trpc";
@@ -16,7 +17,7 @@ import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescript
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { Activity, ArrowDownToLine, ArrowUpRight, ScanLine, Search } from "lucide-react";
+import { Activity, ArrowDownToLine, ArrowUpRight, Check, Clock3, ScanLine, Search, X, Zap } from "lucide-react";
 import { scannerModelForSerial, scannerSerialError, type DeviceChange, type DeviceState, type ScannerModel } from "@contracts/types";
 
 type WorkMode = "issue" | "return";
@@ -56,35 +57,32 @@ export default function Terminal() {
   const fleet = useFleet(true);
   const [now, setNow] = useState(serverNow());
   const [scans, setScans] = useState<Record<WorkMode, string>>({ issue: "", return: "" });
+  const [quickReturn, setQuickReturn] = useState(false);
   const [workMode, setWorkMode] = useState<WorkMode>("issue");
   const [mode, setMode] = useState<Mode>({ kind: "idle" });
   const [drawer, setDrawer] = useState<FleetDevice | null>(null);
   const [flash, setFlash] = useState<"ok" | "warn" | "error" | null>(null);
   const [holder, setHolder] = useState("");
   const [defect, setDefect] = useState("");
-  const [matchList, setMatchList] = useState<FleetDevice[] | null>(null);
+  const [matchList, setMatchList] = useState<{ devices: FleetDevice[]; workMode: WorkMode } | null>(null);
   const [holderSearchOpen, setHolderSearchOpen] = useState(false);
   const [holderSearch, setHolderSearch] = useState("");
-  const [receipt, setReceipt] = useState<{ text: string; undo?: DeviceChange[]; undoUntil?: number } | null>(null);
+  const [receipt, setReceipt] = useState<{ id: string; text: string; undo?: DeviceChange[]; undoUntil?: number } | null>(null);
 
-  const scanRefs = {
-    issue: useRef<HTMLInputElement>(null),
-    return: useRef<HTMLInputElement>(null),
-  };
+  const issueScanRef = useRef<HTMLInputElement>(null);
+  const returnScanRef = useRef<HTMLInputElement>(null);
+  const returnConfirmRef = useRef<HTMLButtonElement>(null);
+  const flashTimerRef = useRef<number | null>(null);
   const holderRef = useRef<HTMLInputElement>(null);
   const lastScanRef = useRef<{ serial: string; mode: WorkMode; at: number } | null>(null);
   const operationQueue = useOperationQueue();
 
-  const recentInput = useMemo(() => {
-    const nowMs = serverNow().getTime();
-    return {
-      from: new Date(nowMs - 24 * 3600 * 1000).toISOString(),
-      to: new Date(nowMs + 60000).toISOString(),
-      limit: 30,
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const recent = trpc.reports.movements.useQuery(recentInput, { refetchInterval: 60000 });
+  const minute = Math.floor(now.getTime() / 60_000);
+  const recent = trpc.reports.movements.useQuery({
+    from: new Date(minute * 60_000 - 24 * 3600_000).toISOString(),
+    to: new Date((minute + 1) * 60_000).toISOString(),
+    limit: 30,
+  }, { placeholderData: keepPreviousData });
   const holderViolation = trpc.reports.holderViolations.useQuery(
     { holder: holder.trim() },
     { enabled: mode.kind === "issue" && holder.trim().length >= 2, staleTime: 30000 },
@@ -124,8 +122,15 @@ export default function Terminal() {
 
   useEffect(() => {
     if (mode.kind === "issue") holderRef.current?.focus();
-    else if (mode.kind === "idle" || mode.kind === "replace_new") scanRefs[workMode].current?.focus();
+    if (mode.kind === "return") returnConfirmRef.current?.focus();
+    if (mode.kind === "idle" || mode.kind === "replace_new") {
+      (workMode === "issue" ? issueScanRef : returnScanRef).current?.focus();
+    }
   }, [mode.kind, workMode]);
+
+  useEffect(() => () => {
+    if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
+  }, []);
 
   function clearScans() {
     setScans({ issue: "", return: "" });
@@ -138,19 +143,28 @@ export default function Terminal() {
     return () => window.clearTimeout(timer);
   }, [receipt]);
 
-  // Esc — отмена текущего действия / закрытие подсказок.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      if (e.defaultPrevented || e.isComposing) return;
       if (e.key === "Escape") {
         setMode({ kind: "idle" });
         setMatchList(null);
         setHolderSearchOpen(false);
         setHolderSearch("");
+        if (mode.kind === "idle" && holderSearchOpen) returnScanRef.current?.focus();
       }
+      if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || drawer || mode.kind !== "idle") return;
+      const target = e.key === "F2" ? issueScanRef : e.key === "F8" ? returnScanRef : null;
+      if (!target) return;
+      e.preventDefault();
+      setMatchList(null);
+      setHolderSearchOpen(false);
+      setHolderSearch("");
+      target.current?.focus();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [drawer, holderSearchOpen, mode.kind]);
 
   const stats = useMemo(() => {
     const s = { total: 0, issued: 0, day: 0, night: 0, free: 0, repair: 0, debt: 0 };
@@ -173,7 +187,8 @@ export default function Terminal() {
   function signal(kind: "ok" | "warn" | "error") {
     setFlash(kind);
     beep(kind, localStorage.getItem(SOUND_KEY) !== "off");
-    setTimeout(() => setFlash(null), 450);
+    if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
+    flashTimerRef.current = window.setTimeout(() => setFlash(null), 300);
   }
 
   function findHolderDevice(holderName: string, exceptSerial?: string) {
@@ -210,6 +225,7 @@ export default function Terminal() {
       ts: serverNow().toISOString(),
     }));
     setReceipt({
+      id: operationId,
       text: okText,
       undo: allowUndo ? undoChanges : undefined,
       undoUntil: allowUndo ? Date.now() + (profile?.role === "operator" ? 3000 : 12000) : undefined,
@@ -221,6 +237,7 @@ export default function Terminal() {
     setDefect("");
     setHolderSearchOpen(false);
     setHolderSearch("");
+    if (mode.kind === "idle") (workMode === "issue" ? issueScanRef : returnScanRef).current?.focus();
     return true;
   }
 
@@ -248,7 +265,7 @@ export default function Terminal() {
       if (device.status !== "free") {
         signal("error");
         toast.error(device.status === "issued" ? `Сканер уже у ${device.holder}` : "Сканер в ремонте", {
-          description: "Отсканируйте его в зелёном окне «Приёмка».",
+          description: "Для возврата используйте поле «Приёмка».",
         });
         clearScans();
         return;
@@ -319,10 +336,10 @@ export default function Terminal() {
       );
       if (holderMatches.length === 1) {
         clearScans();
-        void returnDevice(holderMatches[0]);
+        proceedWithDevice(holderMatches[0], nextMode);
         return;
       } else if (holderMatches.length > 1) {
-        setMatchList(holderMatches.slice(0, 8));
+        setMatchList({ devices: holderMatches.slice(0, 8), workMode: nextMode });
         clearScans();
         return;
       }
@@ -333,7 +350,7 @@ export default function Terminal() {
       const list = fleet.devices.filter((d) => d.serial.toUpperCase().endsWith(serial));
       if (list.length === 1) device = list[0];
       else if (list.length > 1) {
-        setMatchList(list.slice(0, 8));
+        setMatchList({ devices: list.slice(0, 8), workMode: nextMode });
         clearScans();
         return;
       }
@@ -393,6 +410,11 @@ export default function Terminal() {
       return;
     }
 
+    if (quickReturn && nextMode === "return" && exact?.serial === device.serial && device.status === "issued") {
+      clearScans();
+      returnDevice(device);
+      return;
+    }
     proceedWithDevice(device, nextMode);
   }
 
@@ -432,7 +454,7 @@ export default function Terminal() {
     const after: DeviceState = { ...before, status: "free", holder: "", shift: "—", issuedAt: null, defect: "" };
     send(
       [{ serial: d.serial, before, after, action: `Возврат от ${before.holder}`, worker: before.holder, ts }],
-      `${d.serial} принят`,
+      `${d.serial} принят от ${d.holder}`,
     );
   }
 
@@ -606,7 +628,7 @@ export default function Terminal() {
           {isDebt(mode.device, now) && <span className="ml-2 font-semibold text-[hsl(var(--st-debt))]">Просрочен</span>}
         </div>
       </div>
-      <Button onClick={submitReturn} disabled={busy} className="operation-submit-return h-14 w-full text-base font-semibold">
+      <Button ref={returnConfirmRef} onClick={submitReturn} disabled={busy} className="operation-submit-return h-14 w-full text-base font-semibold">
         <ArrowDownToLine size={19} aria-hidden /> {busy ? "Запись…" : "Принять на склад"}
       </Button>
       {profile?.role === "owner" && (
@@ -614,6 +636,11 @@ export default function Terminal() {
       )}
       <p className="text-xs text-muted-foreground">Чтобы выдать другому, сначала примите, затем отсканируйте сканер ещё раз.</p>
     </div>
+  );
+
+  const receiptState = receipt && (
+    operationQueue.rejectedId === receipt.id ? "rejected" :
+      operationQueue.pendingIds.has(receipt.id) ? "pending" : "saved"
   );
 
   return (
@@ -638,12 +665,12 @@ export default function Terminal() {
             <div className="scan-heading">
               <span className="scan-kicker"><ScanLine size={15} aria-hidden /> Рабочий терминал</span>
               <h1>Выдача и приёмка</h1>
-              <p>Сканируйте в нужном окне — переключать режим больше не нужно.</p>
+
             </div>
             <div className="scan-controls flex items-center gap-2">
               <span
                 className="connection-badge flex items-center gap-1.5 text-xs"
-                data-state={operationQueue.syncError || fleet.error ? "attention" : operationQueue.pendingCount ? "pending" : "saved"}
+                data-state={operationQueue.syncError || fleet.error ? "attention" : operationQueue.pendingCount || operationQueue.offline ? "pending" : "saved"}
                 title={operationQueue.syncError ?? (fleet.error ? "Не удалось обновить реестр. Операции остаются на посту." : "Статус записи операций в общую базу")}
               >
                 <span className="pulse-dot inline-block h-2 w-2 rounded-full" aria-hidden />
@@ -651,12 +678,45 @@ export default function Terminal() {
                   ? "требует внимания"
                   : operationQueue.pendingCount > 0
                     ? `на посту: ${operationQueue.pendingCount}${operationQueue.offline ? " · нет сети" : operationQueue.syncing ? " · отправка" : ""}`
-                    : "записано в базу"}
+                    : operationQueue.offline ? "нет сети" : "записано в базу"}
                 {operationQueue.syncError && (
                   <button type="button" className="sync-error-close" onClick={operationQueue.clearSyncError} aria-label="Скрыть предупреждение">×</button>
                 )}
               </span>
             </div>
+          </div>
+
+          <div className="receipt-slot" role="status" aria-atomic="true">
+            {receipt ? (
+              <div key={receipt.id} className="operation-receipt" data-state={receiptState}>
+                <span className="receipt-check" aria-hidden>
+                  {receiptState === "pending" ? <Clock3 size={18} /> : receiptState === "rejected" ? <X size={18} /> : <Check size={18} />}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold" title={receipt.text}>
+                    {receiptState === "rejected" ? "Операция отклонена" : receipt.text}
+                  </p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {receiptState === "rejected" ? "Проверьте предупреждение и повторите действие" :
+                      receiptState === "pending" ? "На посту · ждёт отправки" : "Записано в общую базу"}
+                  </p>
+                </div>
+                {receipt.undo && receiptState !== "rejected" && (
+                  <button type="button" className="receipt-undo" title={profile?.role === "operator" ? "Можно отменить в течение 3 секунд" : "Можно отменить в течение 12 секунд"} onClick={() => {
+                    if (receipt.undoUntil && Date.now() < receipt.undoUntil) {
+                      send(receipt.undo!, "Последняя операция отменена", false);
+                    }
+                  }}>
+                    Отменить
+                  </button>
+                )}
+                <button type="button" className="receipt-close" onClick={() => setReceipt(null)} aria-label="Закрыть результат">
+                  <X size={17} aria-hidden />
+                </button>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">Результат последней операции появится здесь.</p>
+            )}
           </div>
 
           <div className="dual-scan-grid">
@@ -692,7 +752,7 @@ export default function Terminal() {
                       <ScanLine className="scan-input-icon" size={22} strokeWidth={1.7} aria-hidden />
                       <Input
                         id={`scanner-input-${value}`}
-                        ref={scanRefs[value]}
+                        ref={isIssue ? issueScanRef : returnScanRef}
                         value={scans[value]}
                         onFocus={() => setWorkMode(value)}
                         onChange={(e) => setScans((prev) => ({ ...prev, [value]: fromRussianKeyboardLayout(e.target.value) }))}
@@ -705,12 +765,14 @@ export default function Terminal() {
                         }
                         className="scan-input h-14 bg-background px-4 font-mono text-base uppercase tracking-wide md:text-xl"
                         autoComplete="off"
+                        aria-keyshortcuts={isIssue ? "F2" : "F8"}
                         disabled={inputDisabled}
                         aria-label={isIssue ? "Серийный номер свободного сканера" : "Серийный номер выданного сканера или ID сотрудника"}
                       />
-                      <span className="scan-corner-b" aria-hidden />
+                      <span className="scan-sweep" aria-hidden />
                     </div>
                     <div className="scan-hints" aria-hidden>
+                      <span><kbd>{isIssue ? "F2" : "F8"}</kbd> перейти к полю</span>
                       <span><kbd>Enter</kbd> подтвердить</span>
                       <span><kbd>Esc</kbd> отмена</span>
                     </div>
@@ -720,8 +782,26 @@ export default function Terminal() {
                     <p className="idle-help">
                       {isIssue
                         ? "Свободный сканер → получатель."
-                        : "Выданный сканер или ID — приём сразу."}
+                        : "Сканер или бейдж → проверка выдачи."}
                     </p>
+                  )}
+                  {!isIssue && mode.kind === "idle" && (
+                    <div className="return-tools">
+                      <button
+                        type="button"
+                        className="quick-return-toggle"
+                        aria-pressed={quickReturn}
+                        aria-describedby={quickReturn ? "quick-return-hint" : undefined}
+                        onClick={() => {
+                          setQuickReturn((enabled) => !enabled);
+                          returnScanRef.current?.focus();
+                        }}
+                      >
+                        <Zap size={16} aria-hidden /> Быстрый приём
+                        <span aria-hidden>{quickReturn ? "Вкл." : "Выкл."}</span>
+                      </button>
+                      {quickReturn && <p id="quick-return-hint">Точный серийный номер — приём сразу.</p>}
+                    </div>
                   )}
                   {!isIssue && mode.kind === "idle" && (
                     <div className="holder-lookup">
@@ -787,43 +867,18 @@ export default function Terminal() {
             })}
           </div>
 
-          {receipt && (
-            <div className="operation-receipt" role="status">
-              <span className="receipt-check" aria-hidden>✓</span>
-              <span className="min-w-0 flex-1 truncate text-sm font-medium">{receipt.text}</span>
-              {receipt.undo && (
-                <button
-                  type="button"
-                  className="receipt-undo"
-                  onClick={() => {
-                    if (receipt.undoUntil && Date.now() >= receipt.undoUntil) {
-                      setReceipt(null);
-                      return;
-                    }
-                    const undo = receipt.undo!;
-                    setReceipt(null);
-                    void send(undo, "Последняя операция отменена", false);
-                  }}
-                >
-                  {profile?.role === "operator" ? "Отменить · 3 с" : "Отменить"}
-                </button>
-              )}
-              <button type="button" className="receipt-close" onClick={() => setReceipt(null)} aria-label="Закрыть результат">×</button>
-            </div>
-          )}
-
           {/* Выбор при нескольких совпадениях по окончанию серийного */}
           {matchList && (
-            <div className="mt-3 border border-[hsl(var(--st-issued)/0.5)]" role="listbox" aria-label="Варианты сканеров">
+            <div className="mt-3 border border-[hsl(var(--st-issued)/0.5)]" role="group" aria-label="Варианты сканеров">
               <div className="micro-label border-b border-border px-3 py-2 text-[hsl(var(--st-issued))]">
                 Найдено несколько — выберите:
               </div>
               <ul className="max-h-64 overflow-auto">
-                {matchList.map((d) => (
+                {matchList.devices.map((d) => (
                   <li key={d.serial}>
                     <button
                       type="button"
-                      onClick={() => proceedWithDevice(d)}
+                      onClick={() => proceedWithDevice(d, matchList.workMode)}
                       className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-accent"
                     >
                       <span className="font-mono font-medium">{d.serial}</span>

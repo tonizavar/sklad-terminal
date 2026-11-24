@@ -1,9 +1,8 @@
 /* ═══════════════════════════════════════════════════════════════
    GTA 6 / VICE CITY — неон, Майами, тропики
-   Отдельная тема: не влияет на остальные варианты оформления.
    ═══════════════════════════════════════════════════════════════ */
 
-[data-theme="gta"] {
+:root {
   /* GTA 6 палитра */
   --gta-pink: 330 100% 65%;
   --gta-teal: 175 100% 50%;
@@ -11,7 +10,9 @@
   --gta-orange: 25 100% 60%;
   --gta-sunset: 350 90% 55%;
 
-  /* Перезапись базовых токенов */
+  color-scheme: dark;
+
+  /* Основные цвета интерфейса */
   --background: 260 25% 5%;
   --foreground: 0 0% 98%;
   --card: 260 24% 7.5%;
@@ -19,7 +20,7 @@
   --popover: 260 24% 9%;
   --popover-foreground: 0 0% 98%;
   --primary: var(--gta-pink);
-  --primary-foreground: 0 0% 100%;
+  --primary-foreground: 270 38% 9%;
   --secondary: 260 20% 11%;
   --secondary-foreground: 0 0% 96%;
   --muted: 260 18% 13%;
@@ -30,6 +31,16 @@
   --input: 260 15% 24%;
   --ring: var(--gta-pink);
   --radius: 0.75rem;
+  --destructive: 350 93% 57%;
+  --destructive-foreground: 0 0% 98%;
+  --sidebar-background: var(--card);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--secondary);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
 
   /* Статусы в стиле GTA */
   --st-free: var(--gta-teal);
@@ -95,7 +106,7 @@
     radial-gradient(circle, hsl(var(--gta-pink)) 0 2px, transparent 3px) 0 0 / 240px 3px repeat-x,
     radial-gradient(circle, hsl(var(--gta-teal)) 0 2px, transparent 3px) 80px 0 / 280px 3px repeat-x;
   opacity: 0.7;
-  animation: gta-lights-run 12s linear infinite;
+  animation: gta-lights-run 12s linear 1;
 }
 
 @keyframes gta-lights-run { to { background-position: 240px 0, 360px 0; } }
@@ -130,7 +141,7 @@
 /* ── ЛОГОТИП: неон GTA ─────────────────────────────────────────── */
 [data-theme="gta"] .brand-mark {
   filter: drop-shadow(0 0 12px hsl(var(--gta-pink) / 0.6));
-  animation: gta-logo-glow 3s ease-in-out infinite;
+  animation: gta-logo-glow 2s ease-out 1;
 }
 
 @keyframes gta-logo-glow {
@@ -185,30 +196,8 @@
   filter: drop-shadow(0 0 22px hsl(var(--pane-accent) / 0.16));
   opacity: 0.38;
   pointer-events: none;
-  animation: gta-sunset-breathe 6s ease-in-out infinite;
+  transition: opacity 220ms ease;
 }
-
-@keyframes gta-sunset-breathe {
-  50% { opacity: 0.9; filter: drop-shadow(0 0 30px hsl(var(--pane-accent) / 0.24)); }
-}
-
-[data-theme="gta"] .scan-panel.active::before { animation: gta-sunset-spin 18s linear infinite; }
-@keyframes gta-sunset-spin { to { transform: rotate(360deg); } }
-
-[data-theme="gta"] .scan-panel::after {
-  position: absolute;
-  top: 18px;
-  right: 24px;
-  color: hsl(var(--pane-accent) / 0.8);
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.18em;
-  pointer-events: none;
-}
-
-[data-theme="gta"] .scan-panel-issue::after { content: "VICE / ISSUE 01"; }
-[data-theme="gta"] .scan-panel-return::after { content: "VICE / RETURN 02"; }
 
 [data-theme="gta"] .scan-panel.active {
   box-shadow:
@@ -441,7 +430,7 @@
 
 /* ── ВСПЫШКА: яркая ────────────────────────────────────────────── */
 [data-theme="gta"] .scan-flash.on {
-  opacity: 0.3;
+  opacity: 0.09;
 }
 
 /* ── ЗАГОЛОВКИ: градиент ───────────────────────────────────────── */
@@ -509,61 +498,60 @@
   color: hsl(var(--gta-teal));
 }
 
-/* ── РЕЗУЛЬТАТ ОПЕРАЦИИ: заметное окно сверху ──────────────────── */
-[data-theme="gta"] .operation-receipt {
-  position: fixed;
-  z-index: 70;
-  top: 98px;
-  left: 50%;
-  width: min(620px, calc(100vw - 32px));
-  min-height: 72px;
-  margin: 0;
-  padding: 14px 16px;
-  gap: 14px;
-  transform: translateX(-50%);
-  border: 1px solid hsl(var(--gta-teal) / 0.85);
-  border-radius: 14px;
-  background: linear-gradient(120deg, hsl(176 55% 10% / 0.98), hsl(260 24% 10% / 0.98));
-  box-shadow: 0 14px 45px hsl(260 50% 2% / 0.75), 0 0 28px hsl(var(--gta-teal) / 0.18), inset 0 1px 0 hsl(0 0% 100% / 0.1);
-  backdrop-filter: blur(20px);
-  color: hsl(var(--foreground));
-  font-size: 16px;
-  font-weight: 700;
-  animation: gta-receipt-in 180ms ease-out;
+/* Результат операции занимает постоянное место над полями сканирования. */
+.receipt-slot {
+  display: flex;
+  min-height: 4.5rem;
+  align-items: center;
+  margin-bottom: 0.5rem;
 }
 
+[data-theme="gta"] .operation-receipt {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  margin: 0;
+  padding: 8px 10px;
+  gap: 10px;
+  --receipt-accent: var(--gta-teal);
+  border: 1px solid hsl(var(--receipt-accent) / 0.48);
+  border-radius: 12px;
+  background: linear-gradient(110deg, hsl(var(--receipt-accent) / 0.12), hsl(var(--card)));
+  animation: gta-receipt-in 200ms ease-out both;
+}
+
+[data-theme="gta"] .operation-receipt[data-state="pending"] { --receipt-accent: var(--gta-orange); }
+[data-theme="gta"] .operation-receipt[data-state="rejected"] { --receipt-accent: var(--st-debt); }
+
 [data-theme="gta"] .operation-receipt .receipt-check {
-  flex-basis: 42px;
-  height: 42px;
-  border: 1px solid hsl(var(--gta-teal));
-  border-radius: 10px;
-  background: hsl(var(--gta-teal) / 0.14);
-  color: hsl(var(--gta-teal));
-  font-size: 25px;
-  box-shadow: 0 0 16px hsl(var(--gta-teal) / 0.2);
+  flex-basis: 36px;
+  height: 36px;
+  border: 1px solid hsl(var(--receipt-accent) / 0.6);
+  border-radius: 9px;
+  background: hsl(var(--receipt-accent) / 0.1);
+  color: hsl(var(--receipt-accent));
 }
 
 [data-theme="gta"] .operation-receipt .receipt-undo {
-  min-height: 40px;
-  padding: 8px 14px;
-  border: 1px solid hsl(var(--gta-pink) / 0.5);
+  min-height: 34px;
+  padding: 6px 9px;
+  border: 1px solid hsl(var(--gta-pink) / 0.45);
   border-radius: 8px;
   color: hsl(var(--gta-pink));
-  background: hsl(var(--gta-pink) / 0.08);
 }
 
 [data-theme="gta"] .operation-receipt .receipt-close {
   display: grid;
-  width: 36px;
-  height: 36px;
+  width: 28px;
+  height: 34px;
   place-items: center;
-  color: hsl(var(--foreground) / 0.8);
+  color: hsl(var(--foreground) / 0.82);
 }
 
 @keyframes gta-receipt-in {
-  0% { opacity: 0; transform: translate(-50%, -12px) scale(0.94); filter: saturate(1.8); }
-  58% { opacity: 1; transform: translate(-50%, 1px) scale(1.01); filter: saturate(1.35); }
-  100% { opacity: 1; transform: translate(-50%, 0) scale(1); filter: saturate(1); }
+  from { opacity: 0; transform: translateY(-3px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 /* Пиксельный неоновый всплеск вместо гладкого расширения. */
@@ -580,11 +568,11 @@
   opacity: 0;
 }
 
-[data-theme="gta"] .operation-receipt[role="status"]::after { animation: gta-pixel-burst 480ms steps(4, end) both; }
-@keyframes gta-pixel-burst { 0% { opacity: 0.9; transform: scale(0.7); } 100% { opacity: 0; transform: scale(1.45); } }
+[data-theme="gta"] .operation-receipt[data-state="saved"]::after { animation: gta-pixel-burst 280ms ease-out both; }
+@keyframes gta-pixel-burst { 0% { opacity: 0.9; transform: scale(0.7); } 100% { opacity: 0; transform: scale(1.025); } }
 
-[data-theme="gta"] .receipt-check { animation: gta-check-pop 460ms 80ms cubic-bezier(.2,.85,.25,1.35) both; }
-@keyframes gta-check-pop { from { transform: scale(0) rotate(-18deg); } to { transform: scale(1) rotate(0); } }
+[data-theme="gta"] .operation-receipt[data-state="saved"] .receipt-check svg { animation: gta-check-pop 230ms ease-out both; }
+@keyframes gta-check-pop { from { opacity: 0.5; transform: scale(0.7); } to { transform: scale(1) rotate(0); } }
 
 /* ── ОШИБКИ И СИСТЕМНЫЕ УВЕДОМЛЕНИЯ ────────────────────────────── */
 [data-theme="gta"] [data-sonner-toast] {
@@ -622,11 +610,6 @@
 
 [data-theme="gta"] [data-sonner-toast][data-type="warning"] svg {
   color: hsl(var(--gta-orange));
-}
-
-/* Если одновременно есть результат операции, ошибка появляется ниже него. */
-[data-theme="gta"] body:has(.operation-receipt) [data-sonner-toaster][data-y-position="top"] {
-  top: 184px !important;
 }
 
 [data-theme="gta"] [data-sonner-toast] [data-title] {
@@ -749,25 +732,9 @@
     font-size: 28px !important;
   }
   [data-theme="gta"] body::after { opacity: 0.05; }
-  [data-theme="gta"] .operation-receipt {
-    top: 82px;
-    min-height: 64px;
-    padding: 12px;
-    gap: 10px;
-    font-size: 14px;
-  }
-  [data-theme="gta"] .operation-receipt .receipt-check {
-    flex-basis: 36px;
-    height: 36px;
-  }
   [data-theme="gta"] .scan-panel {
     padding: 22px;
     border-radius: 16px !important;
-  }
-  [data-theme="gta"] .scan-panel::after {
-    top: 13px;
-    right: 16px;
-    font-size: 8px;
   }
   [data-theme="gta"] .scan-pane-heading {
     margin-top: 12px;
@@ -797,4 +764,120 @@
   [data-theme="gta"] .recent-item:hover {
     transform: none;
   }
+}
+
+/* Короткие эффекты по фокусу и действию. */
+[data-theme="gta"] .login-page {
+  background:
+    radial-gradient(ellipse at 20% 12%, hsl(var(--gta-pink) / 0.13), transparent 55%),
+    radial-gradient(ellipse at 85% 86%, hsl(var(--gta-teal) / 0.09), transparent 55%),
+    hsl(var(--background));
+}
+
+[data-theme="gta"] .login-card {
+  z-index: 1;
+  border-color: hsl(var(--gta-pink) / 0.23);
+  box-shadow: 0 22px 80px hsl(270 60% 2% / 0.7), 0 0 55px hsl(var(--gta-pink) / 0.09);
+  animation: gta-panel-in 250ms ease-out both;
+}
+
+[data-theme="gta"] .login-brand svg {
+  filter: drop-shadow(0 0 10px hsl(var(--gta-pink) / 0.45));
+}
+
+[data-theme="gta"] .scan-panel:focus-within {
+  border-color: hsl(var(--pane-accent) / 0.6) !important;
+}
+
+.scan-sweep {
+  position: absolute;
+  inset: 2px 12px;
+  overflow: hidden;
+  border-radius: 10px;
+  pointer-events: none;
+}
+
+.scan-sweep::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: linear-gradient(105deg, transparent 28%, hsl(var(--pane-accent) / 0.15) 50%, transparent 72%);
+}
+
+.scan-frame:focus-within .scan-sweep::after {
+  animation: gta-scan-sweep 430ms ease-out both;
+}
+
+[data-theme="gta"] .operation-card {
+  animation: gta-panel-in 200ms ease-out both;
+}
+
+.return-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 8px;
+}
+
+.return-tools p {
+  color: hsl(var(--muted-foreground));
+  font-size: 12px;
+}
+
+.quick-return-toggle {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 7px;
+  padding-inline: 9px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 9px;
+  color: hsl(var(--foreground));
+  font-size: 12px;
+  font-weight: 650;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.quick-return-toggle span { color: hsl(var(--muted-foreground)); }
+.quick-return-toggle:hover { background: hsl(var(--gta-teal) / 0.07); }
+.quick-return-toggle[aria-pressed="true"] {
+  border-color: hsl(var(--gta-teal) / 0.5);
+  background: hsl(var(--gta-teal) / 0.1);
+}
+.quick-return-toggle[aria-pressed="true"] span,
+.quick-return-toggle[aria-pressed="true"] svg { color: hsl(var(--gta-teal)); }
+
+.quick-return-toggle:focus-visible,
+.receipt-undo:focus-visible,
+.receipt-close:focus-visible {
+  outline: 2px solid hsl(var(--gta-teal));
+  outline-offset: 2px;
+}
+
+@keyframes gta-panel-in {
+  from { opacity: 0.65; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes gta-scan-sweep {
+  0% { opacity: 0; transform: translateX(-75%); }
+  38% { opacity: 1; }
+  100% { opacity: 0; transform: translateX(75%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-theme="gta"] .login-card,
+  [data-theme="gta"] .operation-card,
+  [data-theme="gta"] .operation-receipt,
+  [data-theme="gta"] .operation-receipt[data-state="saved"]::after,
+  [data-theme="gta"] .operation-receipt[data-state="saved"] .receipt-check svg,
+  [data-theme="gta"] .scan-frame:focus-within .scan-sweep::after,
+  [data-theme="gta"] .scan-flash {
+    animation: none;
+    transition: none;
+  }
+
+  [data-theme="gta"] .scan-flash.on { opacity: 0; }
 }

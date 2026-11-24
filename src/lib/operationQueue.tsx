@@ -20,6 +20,8 @@ interface OperationQueueState {
   /** Подтверждённые сервером изменения остаются поверх старого снимка до ближайшего pull. */
   overlays: QueuedOperation[];
   pendingCount: number;
+  pendingIds: ReadonlySet<string>;
+  rejectedId: string | null;
   pendingSerials: ReadonlySet<string>;
   syncing: boolean;
   offline: boolean;
@@ -64,6 +66,7 @@ export function OperationQueueProvider({ profile, children }: { profile: Session
   const [settled, setSettled] = useState<QueuedOperation[]>([]);
   const [syncing, setSyncing] = useState(false);
   const [offline, setOffline] = useState(() => !navigator.onLine);
+  const [rejectedId, setRejectedId] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
   const queueRef = useRef<QueuedOperation[]>([]);
   const flushingRef = useRef(false);
@@ -85,6 +88,7 @@ export function OperationQueueProvider({ profile, children }: { profile: Session
     queueRef.current = next;
     setQueue(next);
     setSettled([]);
+    setRejectedId(null);
     setSyncError(null);
   }, [employeeId]);
 
@@ -138,6 +142,7 @@ export function OperationQueueProvider({ profile, children }: { profile: Session
           });
           shouldRefresh = true;
           if (result.status === "conflict") {
+            setRejectedId(item.id);
             const details = `${result.serials?.join(", ") ?? item.changes.map((c) => c.serial).join(", ")}. Реестр обновлён — повторите действие.`;
             setSyncError(`Операция отклонена: данные изменил другой пост. ${details}`);
             toast.warning("Операция отклонена: данные изменил другой пост", {
@@ -161,6 +166,7 @@ export function OperationQueueProvider({ profile, children }: { profile: Session
             break;
           }
           shouldRefresh = true;
+          setRejectedId(item.id);
           setSyncError(`Операция не принята сервером: ${errorMessage(error)}`);
           replaceQueue(queueRef.current.filter((queued) => queued.id !== item.id));
           toast.error("Операция не принята сервером", { description: errorMessage(error) });
@@ -226,17 +232,21 @@ export function OperationQueueProvider({ profile, children }: { profile: Session
     queue.flatMap((item) => item.changes.map((change) => change.serial)),
   ), [queue]);
 
+  const pendingIds = useMemo(() => new Set(queue.map((item) => item.id)), [queue]);
+
   const value = useMemo<OperationQueueState>(() => ({
     enqueue,
     overlays: [...settled, ...queue],
     pendingCount: queue.length,
+    pendingIds,
+    rejectedId,
     pendingSerials,
     syncing,
     offline,
     syncError,
     clearSyncError,
     acknowledge,
-  }), [enqueue, settled, queue, pendingSerials, syncing, offline, syncError, clearSyncError, acknowledge]);
+  }), [enqueue, settled, queue, pendingIds, rejectedId, pendingSerials, syncing, offline, syncError, clearSyncError, acknowledge]);
 
   return <OperationQueueContext.Provider value={value}>{children}</OperationQueueContext.Provider>;
 }

@@ -12,7 +12,6 @@ import People from "@/pages/People";
 import ChangePin from "@/pages/ChangePin";
 import Backups from "@/pages/Backups";
 import Equipment from "@/pages/Equipment";
-import { applyTheme, currentTheme, THEMES } from "@/lib/themes";
 import { useDebtCount } from "@/lib/debts";
 import {
   AlertTriangle,
@@ -21,20 +20,12 @@ import {
   LayoutDashboard,
   LogOut,
   Package,
-  Palette,
   ScanLine,
   ScrollText,
   Users,
   Volume2,
   VolumeX,
 } from "lucide-react";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-
 export const SOUND_KEY = "sklad.sound";
 
 declare const __APP_BUILD_ID__: string;
@@ -156,7 +147,6 @@ function Shell({ children }: { children: React.ReactNode }) {
             })}
           </nav>
           <div className="shell-tools ml-auto flex items-center gap-2">
-            <ThemePicker />
             <Clock />
             <button
               type="button"
@@ -192,48 +182,6 @@ function Shell({ children }: { children: React.ReactNode }) {
       </header>
       <main className="shell-main mx-auto w-full max-w-[1600px] flex-1 px-4 py-4">{children}</main>
     </div>
-  );
-}
-
-function ThemePicker() {
-  const [active, setActive] = useState(currentTheme());
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          className="tool-button theme-picker flex h-10 items-center gap-2 px-3 text-muted-foreground transition-colors hover:text-foreground"
-          aria-label="Выбрать тему"
-        >
-          <Palette size={17} />
-          <span className="theme-picker-label">Цвет</span>
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-44">
-        {THEMES.map((t) => (
-          <DropdownMenuItem
-            key={t.id}
-            onSelect={() => {
-              applyTheme(t.id);
-              setActive(t.id);
-            }}
-            className="flex cursor-pointer items-center gap-3 py-2.5"
-          >
-            <span className="flex shrink-0 -space-x-1" aria-hidden>
-              {t.swatch.map((c) => (
-                <span
-                  key={c}
-                  className="inline-block h-3.5 w-3.5 rounded-full border border-border"
-                  style={{ background: c }}
-                />
-              ))}
-            </span>
-            <span className="flex-1">{t.label}</span>
-            {active === t.id && <span className="h-2 w-2 rounded-full bg-primary" aria-hidden />}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 }
 
