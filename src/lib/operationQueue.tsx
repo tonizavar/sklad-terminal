@@ -179,6 +179,9 @@ export function OperationQueueProvider({ profile, children }: { profile: Session
       setSyncing(false);
       if (retryLater && employeeId) {
         retryRef.current = window.setTimeout(() => flushRef.current(), 5000);
+      } else if (queueRef.current.length > 0) {
+        // Операция могла попасть в очередь, пока обновлялись данные после отправки.
+        queueMicrotask(() => flushRef.current());
       }
     }
   }, [employeeId, refresh, replaceQueue, utils]);
