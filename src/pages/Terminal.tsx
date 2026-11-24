@@ -61,18 +61,16 @@ export default function Terminal() {
   const [workMode, setWorkMode] = useState<WorkMode>("issue");
   const [mode, setMode] = useState<Mode>({ kind: "idle" });
   const [drawer, setDrawer] = useState<FleetDevice | null>(null);
-  const [flash, setFlash] = useState<"ok" | "warn" | "error" | null>(null);
   const [holder, setHolder] = useState("");
   const [defect, setDefect] = useState("");
   const [matchList, setMatchList] = useState<{ devices: FleetDevice[]; workMode: WorkMode } | null>(null);
   const [holderSearchOpen, setHolderSearchOpen] = useState(false);
   const [holderSearch, setHolderSearch] = useState("");
-  const [receipt, setReceipt] = useState<{ id: string; text: string; undo?: DeviceChange[]; undoUntil?: number } | null>(null);
+  const [receipt, setReceipt] = useState<{ id: string; text: string; operation?: WorkMode; undo?: DeviceChange[]; undoUntil?: number } | null>(null);
 
   const issueScanRef = useRef<HTMLInputElement>(null);
   const returnScanRef = useRef<HTMLInputElement>(null);
   const returnConfirmRef = useRef<HTMLButtonElement>(null);
-  const flashTimerRef = useRef<number | null>(null);
   const holderRef = useRef<HTMLInputElement>(null);
   const lastScanRef = useRef<{ serial: string; mode: WorkMode; at: number } | null>(null);
   const operationQueue = useOperationQueue();
@@ -128,10 +126,6 @@ export default function Terminal() {
     }
   }, [mode.kind, workMode]);
 
-  useEffect(() => () => {
-    if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
-  }, []);
-
   function clearScans() {
     setScans({ issue: "", return: "" });
   }
@@ -185,10 +179,7 @@ export default function Terminal() {
   const debtsCount = useDebtCount(true);
 
   function signal(kind: "ok" | "warn" | "error") {
-    setFlash(kind);
     beep(kind, localStorage.getItem(SOUND_KEY) !== "off");
-    if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
-    flashTimerRef.current = window.setTimeout(() => setFlash(null), 300);
   }
 
   function findHolderDevice(holderName: string, exceptSerial?: string) {
@@ -200,7 +191,11 @@ export default function Terminal() {
   }
 
   /** Мгновенно сохраняет в локальную очередь; сервер подтверждает операцию фоном. */
-  function send(changes: DeviceChange[], okText: string, allowUndo = true): boolean {
+  function send(
+    changes: DeviceChange[],
+    okText: string,
+    { allowUndo = true, operation }: { allowUndo?: boolean; operation?: WorkMode } = {},
+  ): boolean {
     let operationId: string;
     try {
       operationId = operationQueue.enqueue(changes);
@@ -226,6 +221,7 @@ export default function Terminal() {
     }));
     setReceipt({
       id: operationId,
+      operation,
       text: okText,
       undo: allowUndo ? undoChanges : undefined,
       undoUntil: allowUndo ? Date.now() + (profile?.role === "operator" ? 3000 : 12000) : undefined,
@@ -441,6 +437,7 @@ export default function Terminal() {
     send(
       [{ serial: d.serial, before, after, action: `Выдача → ${holder.trim()} · ${shift}`, worker: holder.trim(), ts }],
       `${d.serial} выдан: ${holder.trim()}`,
+      { operation: "issue" },
     );
   }
 
@@ -455,6 +452,7 @@ export default function Terminal() {
     send(
       [{ serial: d.serial, before, after, action: `Возврат от ${before.holder}`, worker: before.holder, ts }],
       `${d.serial} принят от ${d.holder}`,
+      { operation: "return" },
     );
   }
 
@@ -643,21 +641,11 @@ export default function Terminal() {
       operationQueue.pendingIds.has(receipt.id) ? "pending" : "saved"
   );
 
+  const ReceiptIcon = receiptState === "saved" ? Check : receiptState === "rejected" ? X :
+    receipt?.operation === "issue" ? ArrowUpRight : receipt?.operation === "return" ? ArrowDownToLine : Clock3;
+
   return (
     <div className="terminal-layout grid gap-4 lg:grid-cols-12">
-      <div
-        className={cn("scan-flash", flash && "on")}
-        style={{
-          background:
-            flash === "ok"
-              ? "hsl(var(--st-free))"
-              : flash === "warn"
-                ? "hsl(var(--st-issued))"
-                : "hsl(var(--st-debt))",
-        }}
-        aria-hidden
-      />
-
       {/* Два постоянных окна вместо переключателя режимов */}
       <div className="scan-column min-w-0 space-y-4 lg:col-span-12">
         <section className="scan-workspace" aria-label="Сканирование">
@@ -688,9 +676,9 @@ export default function Terminal() {
 
           <div className="receipt-slot" role="status" aria-atomic="true">
             {receipt ? (
-              <div key={receipt.id} className="operation-receipt" data-state={receiptState}>
+              <div key={receipt.id} className="operation-receipt" data-state={receiptState} data-operation={receipt.operation}>
                 <span className="receipt-check" aria-hidden>
-                  {receiptState === "pending" ? <Clock3 size={18} /> : receiptState === "rejected" ? <X size={18} /> : <Check size={18} />}
+                  <span key={receiptState} className="receipt-symbol"><ReceiptIcon size={18} /></span>
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold" title={receipt.text}>
@@ -704,7 +692,7 @@ export default function Terminal() {
                 {receipt.undo && receiptState !== "rejected" && (
                   <button type="button" className="receipt-undo" title={profile?.role === "operator" ? "Можно отменить в течение 3 секунд" : "Можно отменить в течение 12 секунд"} onClick={() => {
                     if (receipt.undoUntil && Date.now() < receipt.undoUntil) {
-                      send(receipt.undo!, "Последняя операция отменена", false);
+                      send(receipt.undo!, "Последняя операция отменена", { allowUndo: false });
                     }
                   }}>
                     Отменить

@@ -428,11 +428,6 @@
   50% { box-shadow: 0 0 50px hsl(var(--st-debt) / 0.35); }
 }
 
-/* ── ВСПЫШКА: яркая ────────────────────────────────────────────── */
-[data-theme="gta"] .scan-flash.on {
-  opacity: 0.09;
-}
-
 /* ── ЗАГОЛОВКИ: градиент ───────────────────────────────────────── */
 [data-theme="gta"] .scan-heading h1,
 [data-theme="gta"] .shell-main h1 {
@@ -493,7 +488,6 @@
   stroke-width: 2.2;
 }
 
-[data-theme="gta"] .operation-receipt svg,
 [data-theme="gta"] [data-sonner-toast][data-type="success"] svg {
   color: hsl(var(--gta-teal));
 }
@@ -515,13 +509,27 @@
   padding: 8px 10px;
   gap: 10px;
   --receipt-accent: var(--gta-teal);
-  border: 1px solid hsl(var(--receipt-accent) / 0.48);
+  --receipt-shift-x: 0px;
+  --receipt-shift-y: -3px;
+  border: 1px solid hsl(var(--receipt-accent) / 0.42);
   border-radius: 12px;
   background: linear-gradient(110deg, hsl(var(--receipt-accent) / 0.12), hsl(var(--card)));
   animation: gta-receipt-in 200ms ease-out both;
 }
 
 [data-theme="gta"] .operation-receipt[data-state="pending"] { --receipt-accent: var(--gta-orange); }
+
+[data-theme="gta"] .operation-receipt[data-operation="issue"] {
+  --receipt-accent: var(--gta-pink);
+  --receipt-shift-x: -4px;
+  --receipt-shift-y: 4px;
+}
+
+[data-theme="gta"] .operation-receipt[data-operation="return"] {
+  --receipt-accent: var(--gta-teal);
+  --receipt-shift-y: -6px;
+}
+
 [data-theme="gta"] .operation-receipt[data-state="rejected"] { --receipt-accent: var(--st-debt); }
 
 [data-theme="gta"] .operation-receipt .receipt-check {
@@ -554,25 +562,51 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
-/* Пиксельный неоновый всплеск вместо гладкого расширения. */
+/* Блик проходит по нижней кромке только после ответа сервера. */
 [data-theme="gta"] .operation-receipt::after {
   content: "";
   position: absolute;
-  inset: -3px;
+  inset: auto 10px 0;
+  height: 2px;
   pointer-events: none;
-  background:
-    linear-gradient(hsl(var(--gta-teal) / 0.65), hsl(var(--gta-teal) / 0.65)) center top / 100% 2px no-repeat,
-    linear-gradient(hsl(var(--gta-teal) / 0.65), hsl(var(--gta-teal) / 0.65)) center bottom / 100% 2px no-repeat,
-    linear-gradient(hsl(var(--gta-teal) / 0.65), hsl(var(--gta-teal) / 0.65)) left center / 2px 100% no-repeat,
-    linear-gradient(hsl(var(--gta-teal) / 0.65), hsl(var(--gta-teal) / 0.65)) right center / 2px 100% no-repeat;
+  background: linear-gradient(90deg, transparent, hsl(var(--receipt-accent) / 0.78), transparent) no-repeat;
+  background-size: 34% 100%;
   opacity: 0;
 }
 
-[data-theme="gta"] .operation-receipt[data-state="saved"]::after { animation: gta-pixel-burst 280ms ease-out both; }
-@keyframes gta-pixel-burst { 0% { opacity: 0.9; transform: scale(0.7); } 100% { opacity: 0; transform: scale(1.025); } }
+[data-theme="gta"] .operation-receipt[data-state="saved"]::after {
+  animation: gta-receipt-sheen 380ms ease-out both;
+}
 
-[data-theme="gta"] .operation-receipt[data-state="saved"] .receipt-check svg { animation: gta-check-pop 230ms ease-out both; }
-@keyframes gta-check-pop { from { opacity: 0.5; transform: scale(0.7); } to { transform: scale(1) rotate(0); } }
+[data-theme="gta"] .receipt-symbol {
+  display: grid;
+  place-items: center;
+}
+
+[data-theme="gta"] .operation-receipt[data-operation][data-state="pending"] .receipt-symbol {
+  animation: gta-receipt-direction 220ms ease-out both;
+}
+
+[data-theme="gta"] .operation-receipt[data-state="saved"] .receipt-symbol {
+  animation: gta-receipt-check 280ms cubic-bezier(.22, .8, .3, 1) both;
+}
+
+@keyframes gta-receipt-sheen {
+  0% { background-position: -55% 0; opacity: 0; }
+  28% { opacity: 1; }
+  100% { background-position: 155% 0; opacity: 0; }
+}
+
+@keyframes gta-receipt-direction {
+  from { opacity: 0.3; transform: translate(var(--receipt-shift-x), var(--receipt-shift-y)); }
+  to { opacity: 1; transform: translate(0, 0); }
+}
+
+@keyframes gta-receipt-check {
+  0% { opacity: 0.45; transform: scale(0.72); }
+  70% { opacity: 1; transform: scale(1.12); }
+  100% { opacity: 1; transform: scale(1); }
+}
 
 /* ── ОШИБКИ И СИСТЕМНЫЕ УВЕДОМЛЕНИЯ ────────────────────────────── */
 [data-theme="gta"] [data-sonner-toast] {
@@ -755,8 +789,6 @@
   [data-theme="gta"] .shell-header::after,
   [data-theme="gta"] .brand-mark,
   [data-theme="gta"] .scan-panel::before,
-  [data-theme="gta"] .operation-receipt::after,
-  [data-theme="gta"] .receipt-check,
   [data-theme="gta"] .operation-warning-debt {
     animation: none;
   }
@@ -872,12 +904,11 @@
   [data-theme="gta"] .operation-card,
   [data-theme="gta"] .operation-receipt,
   [data-theme="gta"] .operation-receipt[data-state="saved"]::after,
-  [data-theme="gta"] .operation-receipt[data-state="saved"] .receipt-check svg,
-  [data-theme="gta"] .scan-frame:focus-within .scan-sweep::after,
-  [data-theme="gta"] .scan-flash {
+  [data-theme="gta"] .operation-receipt[data-operation][data-state="pending"] .receipt-symbol,
+  [data-theme="gta"] .operation-receipt[data-state="saved"] .receipt-symbol,
+  [data-theme="gta"] .scan-frame:focus-within .scan-sweep::after {
     animation: none;
     transition: none;
   }
 
-  [data-theme="gta"] .scan-flash.on { opacity: 0; }
 }

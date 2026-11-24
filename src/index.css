@@ -80,26 +80,12 @@
       opacity: 0.25;
     }
   }
-  /* Вспышка результата сканирования */
-  .scan-flash {
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    z-index: 60;
-    opacity: 0;
-    transition: opacity 0.35s ease-out;
-  }
-  .scan-flash.on {
-    opacity: 0.16;
-    transition: opacity 0.05s ease-in;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .pulse-dot {
     animation: none;
   }
-  .scan-flash,
   .fleet-table tbody tr {
     transition: none;
   }

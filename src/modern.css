@@ -125,16 +125,6 @@ body::before {
   transform: translateY(-1px);
 }
 
-/* 7. Усиленный световой индикатор (функционал 10) */
-.scan-flash.on {
-  opacity: 0.22;
-  transition: opacity 0.04s ease-in;
-}
-
-.scan-flash {
-  transition: opacity 0.5s ease-out;
-}
-
 /* 8. Поля сканирования — мягкое свечение при фокусе */
 .scan-input:focus-visible {
   box-shadow:

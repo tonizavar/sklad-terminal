@@ -218,16 +218,6 @@ body::before {
   box-shadow: 0 2px 12px hsl(var(--primary) / 0.3);
 }
 
-/* ── 11. ВСПЫШКА РЕЗУЛЬТАТА: усиленная ─────────────────────────── */
-.scan-flash.on {
-  opacity: 0.25;
-  transition: opacity 0.03s ease-in;
-}
-
-.scan-flash {
-  transition: opacity 0.6s ease-out;
-}
-
 /* ── 12. DRAWER: стекло + свечение ─────────────────────────────── */
 .device-drawer {
   background: linear-gradient(180deg, hsl(var(--card) / 0.95), hsl(var(--card) / 0.88)) !important;
