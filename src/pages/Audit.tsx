@@ -1,0 +1,137 @@
+import { useState } from "react";
+import { trpc } from "@/providers/trpc";
+import { formatDateTime } from "@/lib/terminal";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+
+const ACTION_LABELS: Record<string, string> = {
+  login: "Вход",
+  logout: "Выход",
+  owner_setup: "Настройка создателя",
+  issue: "Выдача",
+  return: "Возврат",
+  replace: "Замена",
+  repair: "В ремонт",
+  repair_complete: "Из ремонта",
+  register: "Регистрация",
+  retire: "Списание",
+  device_update: "Изменение",
+  device_operation: "Операция",
+  operator_create: "Создание сотрудника",
+  operator_reset_pin: "Сброс PIN",
+  operator_disable: "Отключение",
+  operator_enable: "Включение",
+  terminal_rename: "Переименование поста",
+  backup_create: "Создание копии",
+  backup_download: "Скачивание копии",
+  backup_delete: "Удаление копии",
+  report_export: "Экспорт отчёта",
+  fleet_export: "Экспорт парка",
+  print_act: "Печать акта",
+};
+
+function isoLocal(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export default function Audit() {
+  const [from, setFrom] = useState(() => isoLocal(new Date(Date.now() - 24 * 3600 * 1000)));
+  const [to, setTo] = useState(() => isoLocal(new Date()));
+  const [employee, setEmployee] = useState("");
+  const [pages, setPages] = useState<number[]>([]);
+
+  const cursor = pages[pages.length - 1];
+  const query = trpc.reports.audit.useQuery({
+    from: new Date(from).toISOString(),
+    to: new Date(to).toISOString(),
+    employeeId: employee.trim() || undefined,
+    before: cursor,
+    limit: 100,
+  });
+
+  const rows = query.data ?? [];
+  const lastId = rows.length > 0 ? rows[rows.length - 1].id : undefined;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="space-y-1.5">
+          <Label htmlFor="from" className="micro-label">С</Label>
+          <Input id="from" type="datetime-local" value={from} onChange={(e) => { setFrom(e.target.value); setPages([]); }} className="h-11 font-mono" />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="to" className="micro-label">По</Label>
+          <Input id="to" type="datetime-local" value={to} onChange={(e) => { setTo(e.target.value); setPages([]); }} className="h-11 font-mono" />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="employee" className="micro-label">Сотрудник</Label>
+          <Input
+            id="employee"
+            value={employee}
+            onChange={(e) => { setEmployee(e.target.value.toUpperCase()); setPages([]); }}
+            placeholder="Все"
+            className="h-11 w-44 font-mono uppercase"
+          />
+        </div>
+      </div>
+
+      <div className="overflow-auto border border-border">
+        <table className="w-full border-collapse text-sm">
+          <thead className="sticky top-0 bg-card">
+            <tr className="text-left">
+              <th className="micro-label border-b border-border px-3 py-2">Время</th>
+              <th className="micro-label border-b border-border px-3 py-2">Сотрудник</th>
+              <th className="micro-label border-b border-border px-3 py-2">Действие</th>
+              <th className="micro-label hidden border-b border-border px-3 py-2 lg:table-cell">Детали</th>
+              <th className="micro-label border-b border-border px-3 py-2">Итог</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((e) => (
+              <tr key={e.id} className="border-b border-border/50 align-top">
+                <td className="px-3 py-2 font-mono text-xs text-muted-foreground">
+                  {formatDateTime(e.capturedAt ?? e.occurredAt)}
+                </td>
+                <td className="px-3 py-2">
+                  <div>{e.operatorName || "—"}</div>
+                  <div className="font-mono text-[11px] text-muted-foreground">{e.operatorEmployeeId ?? ""}</div>
+                </td>
+                <td className="px-3 py-2">{ACTION_LABELS[e.action] ?? e.action}</td>
+                <td className="hidden max-w-md px-3 py-2 lg:table-cell">
+                  <span className="line-clamp-2 break-all font-mono text-[11px] text-muted-foreground">
+                    {e.details ? JSON.stringify(e.details) : ""}
+                  </span>
+                </td>
+                <td className="px-3 py-2">
+                  {e.outcome === "ok" ? (
+                    <span className="text-[hsl(var(--st-free))]">ок</span>
+                  ) : (
+                    <span className="text-[hsl(var(--st-debt))]">{e.outcome}</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={5} className="px-3 py-10 text-center text-sm text-muted-foreground">
+                  {query.isLoading ? "Загрузка…" : "Событий за период нет."}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="flex gap-2">
+        {pages.length > 0 && (
+          <Button variant="secondary" onClick={() => setPages((p) => p.slice(0, -1))} className="h-11">Назад</Button>
+        )}
+        {rows.length === 100 && lastId && (
+          <Button variant="secondary" onClick={() => setPages((p) => [...p, lastId])} className="h-11">Ещё 100</Button>
+        )}
+      </div>
+    </div>
+  );
+}

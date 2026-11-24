@@ -1,0 +1,566 @@
+/* ARENA // кооперативный sci-fi HUD. Только оформление, логика терминала не меняется. */
+[data-theme="arena"] {
+  --arena-cyan: 187 92% 55%;
+  --arena-lime: 78 86% 61%;
+  --arena-violet: 265 95% 69%;
+  --arena-red: 2 91% 67%;
+  --arena-amber: 42 100% 63%;
+  --background: 220 64% 4%;
+  --foreground: 195 40% 96%;
+  --card: 218 48% 8%;
+  --card-foreground: var(--foreground);
+  --popover: 218 50% 9%;
+  --popover-foreground: var(--foreground);
+  --primary: var(--arena-cyan);
+  --primary-foreground: 220 70% 5%;
+  --secondary: 216 38% 13%;
+  --secondary-foreground: var(--foreground);
+  --muted: 216 30% 15%;
+  --muted-foreground: 207 20% 67%;
+  --accent: var(--arena-lime);
+  --accent-foreground: 220 70% 5%;
+  --border: 210 38% 22%;
+  --input: 195 55% 31%;
+  --ring: var(--arena-cyan);
+  --radius: 0.55rem;
+  --st-free: var(--arena-lime);
+  --st-issued: var(--arena-cyan);
+  --st-repair: var(--arena-amber);
+  --st-debt: var(--arena-red);
+}
+
+/* Персpective-grid и звёздная пыль: фон живой, но контраст низкий. */
+[data-theme="arena"] body {
+  min-height: 100dvh;
+  background:
+    radial-gradient(ellipse 55% 35% at 12% -8%, hsl(var(--arena-violet) / 0.16), transparent 72%),
+    radial-gradient(ellipse 52% 38% at 92% 2%, hsl(var(--arena-cyan) / 0.11), transparent 70%),
+    linear-gradient(180deg, #050810, #070b14 55%, #04070d);
+}
+
+[data-theme="arena"] body::before {
+  content: "";
+  position: fixed;
+  z-index: 0;
+  right: -25vw;
+  bottom: -45vh;
+  left: -25vw;
+  height: 85vh;
+  pointer-events: none;
+  background-image:
+    linear-gradient(hsl(var(--arena-cyan) / 0.09) 1px, transparent 1px),
+    linear-gradient(90deg, hsl(var(--arena-cyan) / 0.09) 1px, transparent 1px);
+  background-size: 62px 44px;
+  opacity: 0.32;
+  transform: perspective(340px) rotateX(58deg);
+  transform-origin: center top;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 45%);
+  mask-image: linear-gradient(to bottom, transparent, #000 45%);
+  animation: arena-grid-drive 12s linear infinite;
+}
+
+[data-theme="arena"] body::after {
+  content: "";
+  position: fixed;
+  z-index: 0;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at 8% 24%, hsl(var(--arena-cyan) / 0.65) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 88% 18%, hsl(var(--arena-violet) / 0.7) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 78% 66%, hsl(var(--arena-lime) / 0.45) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 18% 74%, hsl(var(--arena-cyan) / 0.45) 0 1px, transparent 1.5px),
+    repeating-linear-gradient(0deg, transparent 0 3px, hsl(210 80% 80% / 0.012) 3px 4px);
+  background-size: 260px 260px, 320px 320px, 390px 390px, 440px 440px, auto;
+  opacity: 0.55;
+}
+
+@keyframes arena-grid-drive {
+  to { background-position: 0 44px, 62px 0; }
+}
+
+/* Верхняя панель — командный HUD. */
+[data-theme="arena"] .shell-header {
+  border: 1px solid hsl(var(--arena-cyan) / 0.22) !important;
+  border-radius: 0 0 14px 14px !important;
+  background: hsl(218 52% 7% / 0.91) !important;
+  box-shadow: 0 10px 35px hsl(220 80% 2% / 0.55), inset 0 -1px hsl(var(--arena-cyan) / 0.08);
+  backdrop-filter: blur(18px) saturate(140%) !important;
+}
+
+[data-theme="arena"] .shell-header::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, hsl(var(--arena-cyan) / 0.8) 20%, hsl(var(--arena-lime) / 0.75) 50%, hsl(var(--arena-violet) / 0.7) 80%, transparent);
+  background-size: 200% 100%;
+  animation: arena-header-charge 7s linear infinite;
+}
+
+@keyframes arena-header-charge { to { background-position: -200% 0; } }
+
+[data-theme="arena"] .brand-mark::before {
+  border: 1px solid hsl(var(--arena-cyan) / 0.8);
+  border-radius: 50%;
+  background:
+    conic-gradient(from 0deg, hsl(var(--arena-cyan) / 0.4), transparent 28%),
+    hsl(var(--arena-cyan) / 0.06);
+  box-shadow: 0 0 16px hsl(var(--arena-cyan) / 0.18), inset 0 0 0 5px hsl(var(--background));
+  animation: arena-radar-spin 4.2s linear infinite;
+}
+
+[data-theme="arena"] .brand-mark svg {
+  z-index: 1;
+  filter: drop-shadow(0 0 4px hsl(var(--arena-cyan) / 0.5));
+  animation: arena-radar-spin 4.2s linear infinite reverse;
+}
+
+@keyframes arena-radar-spin { to { transform: rotate(360deg); } }
+
+[data-theme="arena"] .brand-title {
+  color: hsl(var(--arena-cyan));
+  letter-spacing: 0.19em;
+  text-shadow: 0 0 12px hsl(var(--arena-cyan) / 0.25);
+}
+
+[data-theme="arena"] .brand-subtitle { color: hsl(var(--arena-lime) / 0.72); }
+[data-theme="arena"] .brand-subtitle::after { content: " // ONLINE"; }
+
+[data-theme="arena"] .shell-nav {
+  border-radius: 7px;
+  border-color: hsl(var(--arena-cyan) / 0.16);
+  background: hsl(220 50% 4% / 0.65);
+}
+
+[data-theme="arena"] .nav-link {
+  position: relative;
+  border-radius: 4px;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+[data-theme="arena"] .nav-link.active {
+  color: hsl(var(--primary-foreground));
+  background: linear-gradient(135deg, hsl(var(--arena-cyan)), hsl(195 90% 46%));
+  box-shadow: 0 0 18px hsl(var(--arena-cyan) / 0.24);
+}
+
+[data-theme="arena"] .nav-link.active::after {
+  content: "";
+  position: absolute;
+  right: 5px;
+  bottom: 3px;
+  left: 5px;
+  height: 1px;
+  background: hsl(var(--primary-foreground) / 0.65);
+}
+
+[data-theme="arena"] .tool-button { border-radius: 5px; }
+[data-theme="arena"] .tool-button:hover { border-color: hsl(var(--arena-cyan) / 0.4); }
+
+/* Заголовок поста. */
+[data-theme="arena"] .scan-kicker {
+  color: hsl(var(--arena-lime));
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+[data-theme="arena"] .scan-heading h1 {
+  position: relative;
+  width: fit-content;
+  color: hsl(var(--foreground));
+  font-weight: 850;
+  letter-spacing: -0.055em;
+  text-transform: uppercase;
+}
+
+[data-theme="arena"] .scan-heading h1::after {
+  content: "CO-OP // WAREHOUSE";
+  display: block;
+  margin-top: 5px;
+  color: hsl(var(--arena-cyan) / 0.65);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.22em;
+}
+
+[data-theme="arena"] .connection-badge {
+  border-radius: 5px;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+[data-theme="arena"] .connection-badge .pulse-dot { animation: arena-node-pulse 1.5s ease-in-out infinite; }
+@keyframes arena-node-pulse { 50% { opacity: 0.35; box-shadow: 0 0 0 5px hsl(var(--st-free) / 0.08); } }
+
+/* Игровые слоты выдачи и приёма: скошенные углы + радар. */
+[data-theme="arena"] .scan-panel {
+  --pane-accent: var(--arena-cyan);
+  padding: 26px;
+  border: 1px solid hsl(var(--pane-accent) / 0.42) !important;
+  border-radius: 3px !important;
+  background:
+    linear-gradient(135deg, hsl(var(--pane-accent) / 0.09), transparent 34%),
+    linear-gradient(160deg, hsl(216 48% 11% / 0.97), hsl(220 55% 6% / 0.98));
+  box-shadow: 0 18px 45px hsl(220 80% 2% / 0.48), inset 0 0 40px hsl(var(--pane-accent) / 0.025);
+  clip-path: polygon(0 0, calc(100% - 24px) 0, 100% 24px, 100% 100%, 20px 100%, 0 calc(100% - 20px));
+}
+
+[data-theme="arena"] .scan-panel-return { --pane-accent: var(--arena-lime); }
+
+[data-theme="arena"] .scan-panel::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 2px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, hsl(var(--pane-accent)), transparent);
+  opacity: 0;
+  transform: translateY(0);
+}
+
+[data-theme="arena"] .scan-panel:focus-within::before { opacity: 0.45; }
+
+[data-theme="arena"] .scan-frame::after {
+  content: "";
+  display: block;
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 2px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, hsl(var(--pane-accent)), transparent);
+  opacity: 0;
+}
+
+[data-theme="arena"] .scan-frame:focus-within::after {
+  animation: arena-scan-beam 1.8s ease-in-out infinite;
+}
+
+@keyframes arena-scan-beam {
+  0%, 100% { top: 1px; opacity: 0; }
+  12%, 88% { opacity: 0.75; }
+  50% { top: calc(100% - 3px); }
+}
+
+[data-theme="arena"] .scan-panel::after {
+  top: -58px;
+  right: -50px;
+  width: 185px;
+  height: 185px;
+  border: 1px solid hsl(var(--pane-accent) / 0.2);
+  border-radius: 50%;
+  background:
+    conic-gradient(from 0deg, hsl(var(--pane-accent) / 0.18), transparent 24%),
+    repeating-radial-gradient(circle, transparent 0 23px, hsl(var(--pane-accent) / 0.14) 24px 25px);
+  box-shadow: none;
+  opacity: 0.7;
+  animation: arena-radar-spin 6s linear infinite;
+}
+
+[data-theme="arena"] .scan-panel.active {
+  border-color: hsl(var(--pane-accent)) !important;
+  box-shadow: 0 0 0 3px hsl(var(--pane-accent) / 0.1), 0 18px 45px hsl(220 80% 2% / 0.5), inset 0 0 45px hsl(var(--pane-accent) / 0.05);
+}
+
+[data-theme="arena"] .scan-panel.blocked::after { opacity: 0.1; }
+[data-theme="arena"] .scan-panel.blocked::before { display: none; }
+
+[data-theme="arena"] .scan-pane-heading,
+[data-theme="arena"] .scan-form,
+[data-theme="arena"] .scan-panel .idle-help,
+[data-theme="arena"] .holder-lookup,
+[data-theme="arena"] .operation-card,
+[data-theme="arena"] .pane-waiting,
+[data-theme="arena"] .pane-active {
+  position: relative;
+  z-index: 1;
+}
+
+[data-theme="arena"] .scan-pane-heading { margin-bottom: 22px; }
+[data-theme="arena"] .scan-pane-heading h2 {
+  color: hsl(var(--foreground));
+  font-size: clamp(29px, 2.6vw, 40px);
+  font-weight: 850;
+  letter-spacing: -0.045em;
+  text-transform: uppercase;
+}
+
+[data-theme="arena"] .scan-pane-heading p {
+  color: hsl(var(--pane-accent) / 0.85);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+[data-theme="arena"] .scan-pane-heading p::after {
+  content: " // READY";
+  color: hsl(var(--muted-foreground));
+}
+
+[data-theme="arena"] .scan-pane-icon {
+  width: 46px;
+  height: 46px;
+  border: 1px solid hsl(var(--pane-accent) / 0.35);
+  color: hsl(var(--pane-accent));
+  background: hsl(var(--pane-accent) / 0.055);
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}
+
+[data-theme="arena"] .scan-pane-icon svg { filter: drop-shadow(0 0 5px hsl(var(--pane-accent) / 0.55)); }
+[data-theme="arena"] .scan-input-label,
+[data-theme="arena"] .micro-label { font-size: 11px !important; letter-spacing: 0.08em; }
+
+[data-theme="arena"] .scan-frame { overflow: hidden; }
+[data-theme="arena"] .scan-input {
+  border: 1px solid hsl(var(--pane-accent) / 0.5) !important;
+  border-radius: 3px !important;
+  background: hsl(220 65% 4% / 0.88) !important;
+  box-shadow: inset 0 0 24px hsl(var(--pane-accent) / 0.035);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+[data-theme="arena"] .scan-input:focus-visible {
+  border-color: hsl(var(--pane-accent)) !important;
+  box-shadow: 0 0 0 3px hsl(var(--pane-accent) / 0.11), 0 0 24px hsl(var(--pane-accent) / 0.1) !important;
+}
+
+[data-theme="arena"] .scan-hints kbd {
+  border-radius: 3px;
+  border-color: hsl(var(--arena-cyan) / 0.25);
+  background: hsl(var(--arena-cyan) / 0.06);
+  box-shadow: none;
+}
+
+/* Показатели — заряженные игровые счётчики. */
+[data-theme="arena"] .stats-strip { gap: 8px; }
+[data-theme="arena"] .stat-card {
+  border: 1px solid hsl(var(--stat-color) / 0.22) !important;
+  border-radius: 4px !important;
+  background: linear-gradient(150deg, hsl(var(--stat-color) / 0.07), hsl(218 48% 8% / 0.94)) !important;
+  box-shadow: none;
+  overflow: hidden;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+[data-theme="arena"] .stat-card::before {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 4px;
+  height: 4px;
+  background: var(--stat-color);
+  box-shadow: 0 0 7px var(--stat-color);
+}
+
+[data-theme="arena"] .stat-card::after {
+  right: auto;
+  bottom: 0;
+  width: 42%;
+  height: 2px;
+  background: var(--stat-color);
+  opacity: 0.65;
+  animation: arena-stat-charge 3.6s ease-in-out infinite alternate;
+}
+
+[data-theme="arena"] .stat-card:nth-child(2n)::after { animation-delay: -1.8s; }
+@keyframes arena-stat-charge { to { width: 86%; opacity: 0.95; } }
+[data-theme="arena"] .stat-card:hover { transform: none; border-color: hsl(var(--stat-color) / 0.65) !important; }
+[data-theme="arena"] .stat-value { color: var(--stat-color); text-shadow: 0 0 14px hsl(var(--stat-color) / 0.16); }
+
+/* Кнопки и панели действий. */
+[data-theme="arena"] [data-slot="button"] { border-radius: 4px; }
+[data-theme="arena"] [data-slot="button"][data-variant="default"] {
+  background: linear-gradient(110deg, hsl(var(--arena-cyan)), hsl(196 90% 48%)) !important;
+  color: hsl(220 70% 5%) !important;
+  box-shadow: 0 0 18px hsl(var(--arena-cyan) / 0.13);
+  font-weight: 800;
+  letter-spacing: 0.025em;
+  text-transform: uppercase;
+  transition: filter 150ms ease, box-shadow 150ms ease;
+}
+
+[data-theme="arena"] [data-slot="button"][data-variant="default"]:hover:not(:disabled) {
+  filter: brightness(1.13);
+  box-shadow: 0 0 26px hsl(var(--arena-cyan) / 0.28);
+}
+
+[data-theme="arena"] .operation-submit-return {
+  background: linear-gradient(110deg, hsl(var(--arena-lime)), hsl(92 85% 48%)) !important;
+  box-shadow: 0 0 18px hsl(var(--arena-lime) / 0.13);
+}
+
+[data-theme="arena"] .operation-card,
+[data-theme="arena"] .automatic-shift,
+[data-theme="arena"] .return-holder,
+[data-theme="arena"] .holder-lookup-panel {
+  border-radius: 4px;
+  border-color: hsl(var(--pane-accent, var(--arena-cyan)) / 0.24);
+  background-color: hsl(220 60% 5% / 0.88);
+}
+
+[data-theme="arena"] .operation-warning { border-radius: 3px; }
+[data-theme="arena"] .operation-warning-debt { animation: arena-danger-pulse 1.8s ease-in-out infinite; }
+@keyframes arena-danger-pulse { 50% { border-color: hsl(var(--arena-red) / 0.8); box-shadow: inset 4px 0 hsl(var(--arena-red) / 0.55); } }
+
+/* Реестр и второстепенные экраны — тактическая сетка. */
+[data-theme="arena"] .fleet-panel,
+[data-theme="arena"] .recent-panel,
+[data-theme="arena"] .shell-main > div:not(.terminal-layout) {
+  border-color: hsl(var(--arena-cyan) / 0.2) !important;
+  background: linear-gradient(155deg, hsl(218 48% 9% / 0.97), hsl(220 58% 6% / 0.97)) !important;
+}
+
+[data-theme="arena"] .fleet-panel,
+[data-theme="arena"] .recent-panel { border-radius: 5px; }
+[data-theme="arena"] .fleet-table-wrap { border-radius: 3px; background: hsl(220 55% 5% / 0.75); }
+[data-theme="arena"] .shell-main table thead { background: hsl(var(--arena-cyan) / 0.045); }
+[data-theme="arena"] .shell-main table thead th {
+  border-bottom-color: hsl(var(--arena-cyan) / 0.28) !important;
+  color: hsl(var(--arena-cyan) / 0.88);
+  font-size: 11px !important;
+}
+[data-theme="arena"] .shell-main table tbody tr:hover { background: hsl(var(--arena-cyan) / 0.05); }
+[data-theme="arena"] .fleet-table tbody tr:hover { box-shadow: inset 3px 0 hsl(var(--arena-cyan) / 0.7); }
+
+[data-theme="arena"] .status-badge {
+  border: 1px solid currentColor !important;
+  border-radius: 3px;
+  background: hsl(var(--secondary) / 0.35);
+  box-shadow: none;
+  text-shadow: none;
+}
+[data-theme="arena"] .status-badge::before { border-radius: 0; box-shadow: 0 0 5px currentColor; animation: arena-node-pulse 1.5s ease-in-out infinite; }
+[data-theme="arena"] .device-pending-badge { border-radius: 3px; color: hsl(var(--arena-amber)); }
+[data-theme="arena"] .filter-button,
+[data-theme="arena"] .sort-button,
+[data-theme="arena"] .quick-action { border-radius: 3px; }
+
+[data-theme="arena"] .recent-list { gap: 5px 9px; }
+[data-theme="arena"] .recent-item {
+  border-radius: 3px !important;
+  border-color: hsl(var(--arena-cyan) / 0.12);
+  background: hsl(var(--arena-cyan) / 0.025) !important;
+}
+[data-theme="arena"] .recent-item:hover { border-color: hsl(var(--arena-cyan) / 0.35); transform: none; }
+
+/* Успешная операция — короткий игровой «quest complete». */
+[data-theme="arena"] .operation-receipt {
+  position: fixed;
+  z-index: 70;
+  top: 96px;
+  left: 50%;
+  width: min(660px, calc(100vw - 32px));
+  min-height: 70px;
+  margin: 0;
+  padding: 14px 16px;
+  gap: 13px;
+  border: 1px solid hsl(var(--arena-lime) / 0.75);
+  border-radius: 4px;
+  background: linear-gradient(110deg, hsl(90 45% 10% / 0.98), hsl(218 55% 8% / 0.98));
+  box-shadow: 0 16px 45px hsl(220 80% 2% / 0.7), 0 0 25px hsl(var(--arena-lime) / 0.14);
+  color: hsl(var(--foreground));
+  transform: translateX(-50%);
+  animation: arena-quest-in 360ms cubic-bezier(.2,.85,.25,1.25);
+}
+
+[data-theme="arena"] .operation-receipt::before {
+  content: "QUEST COMPLETE";
+  position: absolute;
+  top: -9px;
+  left: 15px;
+  padding: 2px 8px;
+  background: hsl(var(--arena-lime));
+  color: hsl(220 70% 5%);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+[data-theme="arena"] .operation-receipt::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  border: 1px solid hsl(var(--arena-lime) / 0.6);
+  animation: arena-quest-burst 650ms ease-out both;
+}
+
+@keyframes arena-quest-in {
+  from { opacity: 0; transform: translate(-50%, -16px) scale(0.96); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+@keyframes arena-quest-burst { to { inset: -14px; opacity: 0; } }
+
+[data-theme="arena"] .receipt-check {
+  flex-basis: 38px;
+  height: 38px;
+  border-radius: 3px;
+  background: hsl(var(--arena-lime));
+  color: hsl(220 70% 5%);
+  font-size: 22px;
+  animation: arena-check-pop 500ms 120ms cubic-bezier(.2,.8,.2,1.4) both;
+}
+@keyframes arena-check-pop { from { transform: rotate(-20deg) scale(0); } to { transform: rotate(0) scale(1); } }
+[data-theme="arena"] .receipt-undo { color: hsl(var(--arena-amber)); }
+
+[data-theme="arena"] [data-sonner-toast] {
+  border: 1px solid hsl(var(--arena-cyan) / 0.5) !important;
+  border-radius: 4px !important;
+  background: hsl(218 55% 8% / 0.98) !important;
+  box-shadow: 0 14px 40px hsl(220 80% 2% / 0.65) !important;
+}
+[data-theme="arena"] [data-sonner-toast][data-type="error"] { border: 2px solid hsl(var(--arena-red)) !important; }
+[data-theme="arena"] body:has(.operation-receipt) [data-sonner-toaster][data-y-position="top"] { top: 184px !important; }
+
+[data-theme="arena"] .scan-flash.on { opacity: 0.18; animation: arena-hit-flash 400ms ease-out both; }
+@keyframes arena-hit-flash { from { opacity: 0.28; } to { opacity: 0; } }
+
+/* Мобильный HUD остаётся компактным и не блокирует сканирование. */
+@media (max-width: 768px) {
+  [data-theme="arena"] .scan-panel { padding: 21px; }
+  [data-theme="arena"] .scan-panel::after { width: 145px; height: 145px; opacity: 0.45; }
+  [data-theme="arena"] .scan-heading h1::after { font-size: 8px; }
+  [data-theme="arena"] .operation-receipt { top: 82px; padding: 13px 12px; gap: 9px; }
+  [data-theme="arena"] .operation-receipt::before { font-size: 8px; }
+  [data-theme="arena"] .receipt-check { flex-basis: 32px; height: 32px; }
+}
+
+@media (max-width: 480px) {
+  [data-theme="arena"] .fleet-table col:nth-child(2),
+  [data-theme="arena"] .fleet-table th:nth-child(2),
+  [data-theme="arena"] .fleet-table td:nth-child(2) { display: none; }
+  [data-theme="arena"] .fleet-table td,
+  [data-theme="arena"] .fleet-table th { padding-inline: 9px; }
+}
+
+/* Игровая анимация не должна мешать людям с чувствительностью к движению. */
+@media (prefers-reduced-motion: reduce) {
+  [data-theme="arena"] *,
+  [data-theme="arena"] *::before,
+  [data-theme="arena"] *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+  [data-theme="arena"] body::before { transform: perspective(340px) rotateX(58deg); }
+  [data-theme="arena"] .operation-receipt { transform: translateX(-50%); }
+}

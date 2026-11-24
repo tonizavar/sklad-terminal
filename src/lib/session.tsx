@@ -1,0 +1,98 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { trpc } from "@/providers/trpc";
+import { OperationQueueProvider } from "@/lib/operationQueue";
+import type { SessionProfile } from "@contracts/types";
+
+const TOKEN_KEY = "sklad.session";
+const TERMINAL_KEY = "sklad.terminal";
+
+/** Стабильный идентификатор поста (8+ символов), сохраняется в браузере. */
+export function getTerminalId(): string {
+  let id = localStorage.getItem(TERMINAL_KEY);
+  if (!id) {
+    id = `post-${crypto.randomUUID()}`;
+    localStorage.setItem(TERMINAL_KEY, id);
+  }
+  return id;
+}
+
+interface SessionState {
+  profile: SessionProfile | null;
+  loading: boolean;
+  /** Смещение серверных часов, мс (serverTime - clientTime). */
+  clockOffset: number;
+  setAuth: (token: string, profile: SessionProfile, serverTime?: string) => void;
+  logout: () => Promise<void>;
+  serverNow: () => Date;
+}
+
+const SessionContext = createContext<SessionState | null>(null);
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const [profile, setProfile] = useState<SessionProfile | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [clockOffset, setClockOffset] = useState(0);
+  const offsetRef = useRef(0);
+  const sessionQuery = trpc.auth.session.useQuery(undefined, {
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnMount: false,
+    staleTime: 5 * 60 * 1000,
+    enabled: !!localStorage.getItem(TOKEN_KEY),
+  });
+  const logoutMutation = trpc.auth.logout.useMutation();
+
+  useEffect(() => {
+    if (!localStorage.getItem(TOKEN_KEY)) {
+      setLoading(false);
+      return;
+    }
+    if (sessionQuery.isSuccess) {
+      setProfile(sessionQuery.data.profile);
+      const offset = new Date(sessionQuery.data.serverTime).getTime() - Date.now();
+      offsetRef.current = offset;
+      setClockOffset(offset);
+      setLoading(false);
+    } else if (sessionQuery.isError) {
+      localStorage.removeItem(TOKEN_KEY);
+      setProfile(null);
+      setLoading(false);
+    }
+  }, [sessionQuery.isSuccess, sessionQuery.isError, sessionQuery.data]);
+
+  const setAuth = useCallback((token: string, next: SessionProfile, serverTime?: string) => {
+    localStorage.setItem(TOKEN_KEY, token);
+    if (serverTime) {
+      const offset = new Date(serverTime).getTime() - Date.now();
+      offsetRef.current = offset;
+      setClockOffset(offset);
+    }
+    setProfile(next);
+  }, []);
+
+  const logout = useCallback(async () => {
+    try {
+      await logoutMutation.mutateAsync();
+    } catch {
+      // Сеть недоступна — локальный выход всё равно завершает смену.
+    }
+    localStorage.removeItem(TOKEN_KEY);
+    setProfile(null);
+  }, [logoutMutation]);
+
+  const serverNow = useCallback(() => new Date(Date.now() + offsetRef.current), []);
+
+  const value = useMemo(
+    () => ({ profile, loading, clockOffset, setAuth, logout, serverNow }),
+    [profile, loading, clockOffset, setAuth, logout, serverNow],
+  );
+  return <SessionContext.Provider value={value}>
+    <OperationQueueProvider profile={profile}>{children}</OperationQueueProvider>
+  </SessionContext.Provider>;
+}
+
+export function useSession(): SessionState {
+  const ctx = useContext(SessionContext);
+  if (!ctx) throw new Error("useSession outside SessionProvider");
+  return ctx;
+}
