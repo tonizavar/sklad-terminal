@@ -36,7 +36,10 @@ await build({
   format: "esm",
   minify: true,
   external: ["node:*"],
-  define: { __APP_BUILD_ID__: JSON.stringify(buildId) },
+  define: {
+    __APP_BUILD_ID__: JSON.stringify(buildId),
+    __ENABLE_LEGACY_IMPORT__: JSON.stringify(process.env.ENABLE_LEGACY_IMPORT === "1"),
+  },
   plugins: [{
     name: "sites-assets",
     setup(plugin) {

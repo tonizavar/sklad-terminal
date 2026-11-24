@@ -11,6 +11,7 @@ import { withDb } from "./queries/connection";
 import { importRows } from "./import";
 
 declare const __APP_BUILD_ID__: string;
+declare const __ENABLE_LEGACY_IMPORT__: boolean;
 
 export type Bindings = { DB: D1Database; IMPORT_SECRET?: string };
 const app = new Hono<{ Bindings: Bindings }>();
@@ -84,7 +85,9 @@ app.get("/api/version", (c) => {
   c.header("Cache-Control", "no-store, max-age=0");
   return c.json({ version: buildId });
 });
-app.post("/api/import", bodyLimit({ maxSize: 1024 * 1024 }), importRows);
+if (__ENABLE_LEGACY_IMPORT__) {
+  app.post("/api/import", bodyLimit({ maxSize: 1024 * 1024 }), importRows);
+}
 app.all("/api/*", (c) => c.json({ error: "Not Found" }, 404));
 
 // Unhandled request errors must reach /tmp/kimi-logs/app.log, not just stdout:
