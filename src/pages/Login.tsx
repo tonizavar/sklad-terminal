@@ -6,7 +6,7 @@ import { fromRussianKeyboardLayout } from "@/lib/terminal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ScanLine } from "lucide-react";
+import { ArrowRight, ScanLine } from "lucide-react";
 
 export default function Login() {
   const navigate = useNavigate();
@@ -79,11 +79,14 @@ export default function Login() {
   }
 
   return (
-    <div className="login-page flex min-h-dvh items-center justify-center bg-background p-4">
-      <div className="login-card w-full max-w-sm">
+    <div className="login-page depot-login">
+      <div className="depot-cover">
+        <p className="depot-title">Складской<br /><em>терминал</em></p>
+      </div>
+      <div className="login-card">
         <div className="login-brand">
           <ScanLine size={26} strokeWidth={1.7} aria-hidden />
-          <span><strong>Склад</strong><small>Терминал сканеров</small></span>
+          <span><strong>Рабочий пост</strong></span>
         </div>
         {configured !== false && (
           <div className="login-mode-switch" role="group" aria-label="Вход или первая регистрация">
@@ -96,7 +99,6 @@ export default function Login() {
           </div>
         )}
         <div className="mb-6">
-          <div className="micro-label mb-2">Рабочий пост</div>
           <h1 className="text-2xl font-bold tracking-tight">
             {configured === false ? "Первичная настройка" : registration ? "Создайте свой доступ" : "Кто работает за постом?"}
           </h1>
@@ -181,6 +183,7 @@ export default function Login() {
           )}
           <Button type="submit" disabled={busy} className="h-12 w-full text-base font-semibold">
             {busy ? "Проверка…" : registration ? "Создать и войти" : "Войти"}
+            <ArrowRight size={18} aria-hidden />
           </Button>
         </form>
         <p className="mt-6 text-xs text-muted-foreground">

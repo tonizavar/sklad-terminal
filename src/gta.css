@@ -73,26 +73,6 @@
   mix-blend-mode: soft-light;
 }
 
-/* Закатная полоса-флаер: движение высоко над интерфейсом, не мешает вводу. */
-[data-theme="gta"] .terminal-layout::before {
-  content: "";
-  position: fixed;
-  z-index: 0;
-  top: -32vh;
-  right: -25vw;
-  left: -25vw;
-  height: 58vh;
-  pointer-events: none;
-  background: linear-gradient(100deg, transparent 20%, hsl(var(--gta-pink) / 0.13) 47%, hsl(var(--gta-orange) / 0.07) 55%, transparent 74%);
-  filter: blur(34px);
-  transform: rotate(-8deg);
-  animation: gta-flare-drift 12s ease-in-out infinite alternate;
-}
-
-@keyframes gta-flare-drift {
-  to { transform: translateX(8vw) rotate(-6deg); opacity: 0.72; }
-}
-
 /* Бегущие неоновые огни по верху — тихая вечерняя набережная. */
 [data-theme="gta"] .shell-header::after {
   content: "";
@@ -110,21 +90,6 @@
 }
 
 @keyframes gta-lights-run { to { background-position: 240px 0, 360px 0; } }
-
-/* Тихие силуэты пальм по краям, без дополнительного свечения. */
-[data-theme="gta"] body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 1600 900' preserveAspectRatio='xMidYMax slice' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%23ff4fd8'%3E%3Cpath d='M72 900C91 711 122 500 202 302L216 306C147 506 119 714 108 900Z'/%3E%3Cpath d='M207 304C145 211 64 199 0 242C84 225 151 256 207 304Z'/%3E%3Cpath d='M208 302C157 186 177 106 234 45C199 132 204 218 208 302Z'/%3E%3Cpath d='M209 302C234 186 296 130 379 119C302 157 253 219 209 302Z'/%3E%3Cpath d='M210 305C290 238 373 240 438 286C353 259 282 275 210 305Z'/%3E%3Cpath d='M205 307C128 287 66 321 26 382C83 332 143 319 205 307Z'/%3E%3Cpath d='M211 308C282 297 339 334 371 397C322 345 269 323 211 308Z'/%3E%3Ccircle cx='199' cy='312' r='13'/%3E%3Ccircle cx='220' cy='316' r='11'/%3E%3C/g%3E%3Cg transform='translate(1600 0) scale(-1 1)' fill='%2300fdcf'%3E%3Cpath d='M72 900C91 711 122 500 202 302L216 306C147 506 119 714 108 900Z'/%3E%3Cpath d='M207 304C145 211 64 199 0 242C84 225 151 256 207 304Z'/%3E%3Cpath d='M208 302C157 186 177 106 234 45C199 132 204 218 208 302Z'/%3E%3Cpath d='M209 302C234 186 296 130 379 119C302 157 253 219 209 302Z'/%3E%3Cpath d='M210 305C290 238 373 240 438 286C353 259 282 275 210 305Z'/%3E%3Cpath d='M205 307C128 287 66 321 26 382C83 332 143 319 205 307Z'/%3E%3Cpath d='M211 308C282 297 339 334 371 397C322 345 269 323 211 308Z'/%3E%3Ccircle cx='199' cy='312' r='13'/%3E%3Ccircle cx='220' cy='316' r='11'/%3E%3C/g%3E%3C/svg%3E");
-  background-position: center bottom;
-  background-size: cover;
-  opacity: 0.075;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 18%, #000 100%);
-  mask-image: linear-gradient(to bottom, transparent 18%, #000 100%);
-}
 
 /* ── ШАПКА: неоновая полоса ────────────────────────────────────── */
 [data-theme="gta"] .shell-header {
@@ -175,28 +140,17 @@
     inset 0 1px 0 hsl(0 0% 100% / 0.06);
 }
 
-/* Полосатое неоновое солнце — декоративно, не перекрывает работу. */
+/* Цветной кант отмечает направление операции. */
 [data-theme="gta"] .scan-panel::before {
   content: "";
   position: absolute;
-  z-index: 0;
-  top: -48px;
-  right: -28px;
-  width: 196px;
-  height: 196px;
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 30% 24%, hsl(0 0% 100% / 0.22) 0 8%, transparent 19%),
-    repeating-linear-gradient(
-      180deg,
-      hsl(var(--pane-accent) / 0.16) 0 8px,
-      hsl(var(--gta-orange) / 0.08) 8px 10px,
-      transparent 10px 16px
-    );
-  filter: drop-shadow(0 0 22px hsl(var(--pane-accent) / 0.16));
-  opacity: 0.38;
+  top: 0;
+  left: 22px;
+  width: 68px;
+  height: 3px;
+  border-radius: 0 0 3px 3px;
+  background: hsl(var(--pane-accent));
   pointer-events: none;
-  transition: opacity 220ms ease;
 }
 
 [data-theme="gta"] .scan-panel.active {
@@ -232,20 +186,6 @@
   letter-spacing: -0.055em;
   text-transform: uppercase;
   filter: drop-shadow(0 0 18px hsl(var(--pane-accent) / 0.24));
-}
-
-[data-theme="gta"] .scan-panel-issue .scan-pane-heading h2 {
-  background: linear-gradient(105deg, #fff 0%, hsl(var(--gta-pink)) 58%, hsl(var(--gta-orange)) 115%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-[data-theme="gta"] .scan-panel-return .scan-pane-heading h2 {
-  background: linear-gradient(105deg, #fff 0%, hsl(var(--gta-teal)) 72%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
 }
 
 [data-theme="gta"] .scan-pane-heading p {
@@ -442,7 +382,7 @@
 [data-theme="gta"] .shell-header svg,
 [data-theme="gta"] .shell-main svg {
   stroke-width: 1.9;
-  filter: drop-shadow(0 0 5px currentColor);
+  filter: none;
 }
 
 [data-theme="gta"] .brand-mark {
@@ -765,7 +705,6 @@
   [data-theme="gta"] .stat-value {
     font-size: 28px !important;
   }
-  [data-theme="gta"] body::after { opacity: 0.05; }
   [data-theme="gta"] .scan-panel {
     padding: 22px;
     border-radius: 16px !important;
@@ -784,8 +723,6 @@
 /* ── REDUCED MOTION ────────────────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
   [data-theme="gta"] body::before,
-  [data-theme="gta"] body::after,
-  [data-theme="gta"] .terminal-layout::before,
   [data-theme="gta"] .shell-header::after,
   [data-theme="gta"] .brand-mark,
   [data-theme="gta"] .scan-panel::before,
@@ -798,23 +735,129 @@
   }
 }
 
-/* Короткие эффекты по фокусу и действию. */
-[data-theme="gta"] .login-page {
-  background:
-    radial-gradient(ellipse at 20% 12%, hsl(var(--gta-pink) / 0.13), transparent 55%),
-    radial-gradient(ellipse at 85% 86%, hsl(var(--gta-teal) / 0.09), transparent 55%),
-    hsl(var(--background));
+/* Иллюстрация депо объединяет обложку и рабочий пост. */
+[data-theme="gta"] .depot-login {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(340px, 0.8fr);
+  align-items: center;
+  gap: clamp(32px, 6vw, 110px);
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: clamp(28px, 6vw, 108px);
+  background-color: #130f21;
+  background-image:
+    linear-gradient(0deg, rgb(11 10 23 / .82), transparent 56%),
+    linear-gradient(90deg, rgb(20 12 33 / .1) 35%, rgb(13 12 24 / .2) 63%, rgb(12 11 23 / .85)),
+    url("/depot-dusk.webp");
+  background-size: cover;
+  background-position: center;
 }
 
-[data-theme="gta"] .login-card {
-  z-index: 1;
-  border-color: hsl(var(--gta-pink) / 0.23);
-  box-shadow: 0 22px 80px hsl(270 60% 2% / 0.7), 0 0 55px hsl(var(--gta-pink) / 0.09);
+.depot-login::before { display: none; }
+.depot-cover { align-self: end; min-width: 0; }
+.depot-title {
+  margin: 0;
+  font-size: clamp(48px, 6.65vw, 116px);
+  font-weight: 900;
+  line-height: .91;
+  letter-spacing: -.065em;
+  color: #fff4e4;
+  text-transform: uppercase;
+  text-shadow: 0 3px 16px rgb(15 8 24 / .25);
+}
+.depot-title em {
+  display: inline-block;
+  padding-right: .09em;
+  font-style: italic;
+  color: #ff9b9c;
+}
+[data-theme="gta"] .depot-login .login-card {
+  justify-self: end;
+  width: min(100%, 440px);
+  padding: clamp(22px, 2.5vw, 42px);
+  border-radius: 20px;
+  border: 1px solid rgb(255 218 208 / .24);
+  background: linear-gradient(155deg, rgb(37 26 43 / .96), rgb(16 17 28 / .98) 75%);
+  box-shadow: 0 22px 60px rgb(9 5 17 / .45);
   animation: gta-panel-in 250ms ease-out both;
 }
+.depot-login .login-brand strong {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  letter-spacing: .16em;
+  color: #ffbdac;
+}
+.depot-login .login-brand svg { color: #ffa798; }
+.depot-login .login-mode-switch button[aria-pressed="true"] { background: #ffe0cd; color: #271623; }
+[data-theme="gta"] .depot-login button[type="submit"] {
+  background: linear-gradient(110deg, #ffb189, #ff8fac) !important;
+  color: #281322 !important;
+  box-shadow: none;
+}
+.depot-login button[type="submit"] svg { margin-left: 6px; }
 
-[data-theme="gta"] .login-brand svg {
-  filter: drop-shadow(0 0 10px hsl(var(--gta-pink) / 0.45));
+[data-theme="gta"] .scan-workspace-header {
+  align-items: end;
+  padding: clamp(16px, 2vw, 30px);
+  min-height: clamp(110px, 12vw, 168px);
+  margin: 0;
+  border: 1px solid rgb(255 210 208 / .16);
+  border-radius: 14px;
+  background:
+    linear-gradient(90deg, rgb(18 14 29 / .95), rgb(22 16 31 / .6) 48%, rgb(20 14 29 / .28)),
+    linear-gradient(0deg, rgb(14 12 24 / .66), transparent),
+    url("/depot-dusk.webp") center 54% / cover;
+}
+[data-theme="gta"] .scan-heading h1 {
+  margin-top: 8px;
+  color: #fff2e5;
+  -webkit-text-fill-color: currentColor;
+  background: none;
+  font-size: clamp(28px, 3vw, 46px);
+  letter-spacing: -.055em;
+  line-height: 1.05;
+}
+[data-theme="gta"] .scan-kicker { color: #ffd5bd; }
+[data-theme="gta"] .scan-controls .connection-badge { background: #171420; }
+[data-theme="gta"] .scan-pane-heading h2 {
+  -webkit-text-fill-color: currentColor;
+  background: none;
+  color: #fff1e6;
+  filter: none;
+  font-style: italic;
+  padding-right: .08em;
+}
+[data-theme="gta"] .scan-pane-icon {
+  display: grid;
+  place-items: center;
+  width: 45px;
+  height: 45px;
+  flex: none;
+  border: 1px solid hsl(var(--pane-accent) / .4);
+  background: hsl(var(--pane-accent) / .08);
+  border-radius: 12px;
+  filter: none;
+}
+[data-theme="gta"] .scan-pane-icon svg { width: 25px; height: 25px; filter: none; }
+[data-theme="gta"] .scan-pane-heading p { color: hsl(var(--pane-accent)); }
+[data-theme="gta"] .status-badge, [data-theme="gta"] .stat-value { text-shadow: none; }
+[data-theme="gta"] .status-badge { box-shadow: none; }
+
+@media (max-width: 760px) {
+  [data-theme="gta"] .depot-login {
+    grid-template-columns: minmax(0, 440px);
+    align-content: start;
+    justify-content: center;
+    gap: 14px;
+    padding: 22px 16px 28px;
+    background-size: auto, auto, auto 310px;
+    background-position: center, center, center top;
+    background-repeat: no-repeat;
+  }
+  .depot-cover { display: flex; align-items: end; min-height: 94px; }
+  .depot-title { font-size: clamp(34px, 8vw, 49px); }
+  [data-theme="gta"] .depot-login .login-card { padding: 24px 20px; }
+  [data-theme="gta"] .scan-workspace-header { align-items: start; gap: 12px; min-height: 0; }
 }
 
 [data-theme="gta"] .scan-panel:focus-within {
