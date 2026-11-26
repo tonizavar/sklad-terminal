@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { and, desc, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, lt, or, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { createRouter } from "../middleware";
 import { operatorProcedure, ownerProcedure } from "../session";
@@ -245,22 +245,13 @@ export const reportsRouter = createRouter({
   violationSummary: operatorProcedure.query(async () => {
     const db = getDb();
     const holderKey = debtViolations.holderKey;
-    const grouped = await db
-      .select({
-        holderKey,
-        count: sql<number>`COUNT(*)`,
-        latestId: sql<number>`MAX(${debtViolations.id})`,
-      })
-      .from(debtViolations)
-      .groupBy(holderKey);
-    if (!grouped.length) return [];
-    const latestRows = await db
-      .select()
-      .from(debtViolations)
-      .where(inArray(debtViolations.id, grouped.map((row) => row.latestId)));
-    const latestById = new Map(latestRows.map((row) => [String(row.id), row]));
-    return grouped
-      .map((row) => ({ holder: latestById.get(String(row.latestId))?.holder ?? row.holderKey, count: Number(row.count), latest: latestById.get(String(row.latestId)) ?? null }))
+    const grouped = db.select({
+      count: sql<number>`COUNT(*)`.as("violation_count"),
+      latestId: sql<number>`MAX(${debtViolations.id})`.as("latest_id"),
+    }).from(debtViolations).groupBy(holderKey).as("grouped");
+    const rows = await db.select({ latest: debtViolations, count: grouped.count })
+      .from(debtViolations).innerJoin(grouped, eq(debtViolations.id, grouped.latestId));
+    return rows.map(({ latest, count }) => ({ holder: latest.holder, count, latest }))
       .sort((a, b) => b.count - a.count || a.holder.localeCompare(b.holder, "ru"));
   }),
 
@@ -284,20 +275,18 @@ export const reportsRouter = createRouter({
       .where(and(eq(devices.status, "issued"), isNull(devices.deletedAt)))
       .orderBy(devices.issuedAt);
     const serverNow = new Date();
-    const overdue = rows.filter((row) => row.issuedAt && serverNow.getTime() - row.issuedAt.getTime() > 14 * 3600000);
-    for (const row of overdue) {
-      await db.insert(debtViolations).values({
-        violationKey: `${row.serial}:${row.issuedAt!.toISOString()}`,
-        holder: row.holder,
-        holderKey: row.holder.trim().toUpperCase(),
-        serial: row.serial,
-        issuedAt: row.issuedAt!,
-        overdueHours: ((serverNow.getTime() - row.issuedAt!.getTime()) / 3600000).toFixed(1),
-      }).onConflictDoUpdate({ target: debtViolations.violationKey, set: {
-        holder: row.holder,
-        holderKey: row.holder.trim().toUpperCase(),
-        overdueHours: ((serverNow.getTime() - row.issuedAt!.getTime()) / 3600000).toFixed(1),
-      } });
+    const nowMs = serverNow.getTime();
+    if (rows.some((row) => row.issuedAt && nowMs - row.issuedAt.getTime() > 14 * 3600000)) {
+      // Один запрос на весь пост даже при большом числе просрочек.
+      await db.run(sql`
+        INSERT INTO debt_violations (violation_key, holder, holder_key, serial, issued_at, overdue_hours)
+        SELECT serial || ':' || strftime('%Y-%m-%dT%H:%M:%fZ', issued_at / 1000.0, 'unixepoch'),
+               holder, holder_key, serial, issued_at, printf('%.1f', (${nowMs} - issued_at) / 3600000.0)
+        FROM devices WHERE status = 'issued' AND deleted_at IS NULL AND issued_at < ${nowMs - 14 * 3600000}
+        ON CONFLICT(violation_key) DO UPDATE SET holder = excluded.holder,
+          holder_key = excluded.holder_key, overdue_hours = excluded.overdue_hours
+        WHERE holder != excluded.holder OR holder_key != excluded.holder_key OR overdue_hours != excluded.overdue_hours
+      `);
     }
     return { rows, serverTime: serverNow.toISOString() };
   }),

@@ -105,7 +105,10 @@ export function beep(kind: "ok" | "warn" | "error", enabled: boolean) {
 
 /** CSV с BOM и точкой с запятой — открывается в русском Excel. */
 export function toCsv(rows: string[][]): string {
-  const escape = (v: string) => (/[";\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  const escape = (value: string) => {
+    const cell = /^[\s]*[=+@-]/.test(value) ? "'" + value : value;
+    return /[";\r\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
+  };
   return "﻿" + rows.map((r) => r.map(escape).join(";")).join("\n");
 }
 
@@ -117,4 +120,14 @@ export function downloadText(filename: string, content: string, mime = "text/csv
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+export function reportPeriod(from: string, to: string) {
+  const start = new Date(from);
+  const end = new Date(to);
+  const duration = end.getTime() - start.getTime();
+  if (!Number.isFinite(duration)) return { error: "Укажите начало и конец периода." };
+  if (duration <= 0) return { error: "Конец периода должен быть позже начала." };
+  if (duration > 31 * 86400000) return { error: "Выберите период до 31 суток." };
+  return { from: start.toISOString(), to: end.toISOString() };
 }

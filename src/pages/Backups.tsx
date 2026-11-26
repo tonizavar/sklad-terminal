@@ -55,9 +55,13 @@ export default function Backups() {
                 createdAt={b.createdAt}
                 size={b.size}
                 onDelete={async () => {
-                  await remove.mutateAsync({ name: b.name });
-                  toast.success("Копия удалена");
-                  utils.backups.list.invalidate();
+                  try {
+                    await remove.mutateAsync({ name: b.name });
+                    toast.success("Копия удалена");
+                    await utils.backups.list.invalidate();
+                  } catch {
+                    toast.error("Не удалось удалить копию");
+                  }
                 }}
               />
             ))}
@@ -91,7 +95,7 @@ function BackupRow({
 
   async function onDownload() {
     const res = await fetcher.refetch();
-    if (!res.data) {
+    if (res.isError || !res.data) {
       toast.error("Не удалось скачать копию");
       return;
     }

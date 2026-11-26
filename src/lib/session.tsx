@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { trpc } from "@/providers/trpc";
 import { OperationQueueProvider } from "@/lib/operationQueue";
 import type { SessionProfile } from "@contracts/types";
@@ -29,6 +30,7 @@ interface SessionState {
 const SessionContext = createContext<SessionState | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
+  const cache = useQueryClient();
   const [profile, setProfile] = useState<SessionProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [clockOffset, setClockOffset] = useState(0);
@@ -43,6 +45,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const logoutMutation = trpc.auth.logout.useMutation();
 
   useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === TOKEN_KEY && event.newValue !== event.oldValue) window.location.reload();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
+  useEffect(() => {
     if (!localStorage.getItem(TOKEN_KEY)) {
       setLoading(false);
       return;
@@ -54,11 +64,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setClockOffset(offset);
       setLoading(false);
     } else if (sessionQuery.isError) {
-      localStorage.removeItem(TOKEN_KEY);
+      if (sessionQuery.error.data?.httpStatus === 401) localStorage.removeItem(TOKEN_KEY);
       setProfile(null);
       setLoading(false);
     }
-  }, [sessionQuery.isSuccess, sessionQuery.isError, sessionQuery.data]);
+  }, [sessionQuery.isSuccess, sessionQuery.isError, sessionQuery.error, sessionQuery.data]);
 
   const setAuth = useCallback((token: string, next: SessionProfile, serverTime?: string) => {
     localStorage.setItem(TOKEN_KEY, token);
@@ -78,7 +88,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
     localStorage.removeItem(TOKEN_KEY);
     setProfile(null);
-  }, [logoutMutation]);
+    await cache.cancelQueries();
+    cache.removeQueries();
+  }, [logoutMutation, cache]);
 
   const serverNow = useCallback(() => new Date(Date.now() + offsetRef.current), []);
 
@@ -87,7 +99,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [profile, loading, clockOffset, setAuth, logout, serverNow],
   );
   return <SessionContext.Provider value={value}>
-    <OperationQueueProvider profile={profile}>{children}</OperationQueueProvider>
+    <OperationQueueProvider key={profile?.sessionId ?? "guest"} profile={profile}>{children}</OperationQueueProvider>
   </SessionContext.Provider>;
 }
 

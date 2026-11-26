@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { desc, eq, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { createRouter } from "../middleware";
 import { ownerProcedure } from "../session";
@@ -12,17 +12,17 @@ const RETENTION_DAYS = 30;
 
 async function createSnapshot() {
   const db = getDb();
-  const fleet = await db.select().from(devices).where(isNull(devices.deletedAt));
-  const history = await db.select().from(movements);
-  const audit = await db.select().from(auditEvents);
-  const staff = await db
-    .select({
+  const [fleet, history, audit, staff] = await db.batch([
+    db.select().from(devices).where(isNull(devices.deletedAt)),
+    db.select().from(movements),
+    db.select().from(auditEvents),
+    db.select({
       employeeId: operators.employeeId,
       displayName: operators.displayName,
       role: operators.role,
       active: operators.active,
-    })
-    .from(operators);
+    }).from(operators),
+  ]);
   return {
     version: 1,
     createdAt: new Date().toISOString(),
@@ -77,7 +77,7 @@ export const backupsRouter = createRouter({
 
   download: ownerProcedure.input(z.object({ name: z.string().max(255) })).query(async ({ input, ctx }) => {
     const db = getDb();
-    const [row] = await db.select().from(backups).where(eq(backups.name, input.name)).limit(1);
+    const [row] = await db.select().from(backups).where(and(eq(backups.name, input.name), isNull(backups.hiddenAt))).limit(1);
     if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "BACKUP_NOT_FOUND" });
     await db.insert(auditEvents).values({
       operatorEmployeeId: ctx.session.employeeId,

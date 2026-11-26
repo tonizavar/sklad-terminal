@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import type { BatchItem } from "drizzle-orm/batch";
 import { z } from "zod";
-import { and, asc, desc, eq, gt, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNull, ne, or, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { createRouter } from "../middleware";
 import { operatorProcedure } from "../session";
@@ -48,14 +48,6 @@ function toState(row: typeof devices.$inferSelect): DeviceState {
 
 function normalizeHolder(holder: string): string {
   return holder.trim().toUpperCase();
-}
-
-/**
- * Время операции — всегда серверное. Клиентская метка игнорируется:
- * часы терминалов могут расходиться, иначе получаются выдачи «в будущем».
- */
-function parseTs(_value: string | null | undefined): Date {
-  return new Date();
 }
 
 function classifyAction(before: DeviceState | null, after: DeviceState | null): string {
@@ -105,11 +97,15 @@ export const devicesRouter = createRouter({
       z.object({
         id: z.string().min(8).max(200),
         terminalId: z.string().min(8).max(100),
+        employeeId: z.string().optional(),
         changes: z.array(changeSchema).min(1).max(500),
       }),
     )
     .mutation(async ({ input, ctx }): Promise<ApplyResult> => {
       const db = getDb();
+      if (input.employeeId && input.employeeId !== ctx.session.employeeId) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "Войдите под учётной записью оператора этой операции." });
+      }
       if (input.terminalId !== ctx.session.terminalId) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Terminal does not match session" });
       }
@@ -142,9 +138,10 @@ export const devicesRouter = createRouter({
       const payload = { changes: input.changes, terminal: input.terminalId, operator: ctx.session.employeeId };
 
       for (let attempt = 0; attempt < 4; attempt++) {
-        const [counter] = await db.select().from(counters).where(eq(counters.id, "device_revision"));
-        // Идемпотентность: тот же идентификатор — тот же результат.
-        const [previous] = await db.select().from(operations).where(eq(operations.id, input.id)).limit(1);
+        const [[counter], [previous]] = await db.batch([
+          db.select().from(counters).where(eq(counters.id, "device_revision")),
+          db.select().from(operations).where(eq(operations.id, input.id)).limit(1),
+        ]);
         if (previous) {
           if (previous.payload === null) {
             throw new TRPCError({ code: "CONFLICT", message: "Операция уже записана в архиве без исходных данных." });
@@ -200,13 +197,19 @@ export const devicesRouter = createRouter({
               .select({ serial: devices.serial })
               .from(devices)
               .where(
-                and(
-                  eq(devices.status, "issued"),
-                  isNull(devices.deletedAt),
-                  eq(devices.holderKey, holder),
-                  ne(devices.serial, c.serial),
+                or(
+                  eq(devices.serial, holder),
+                  and(
+                    eq(devices.status, "issued"),
+                    isNull(devices.deletedAt),
+                    eq(devices.holderKey, holder),
+                    ne(devices.serial, c.serial),
+                  ),
                 ),
               );
+            if (serials.includes(holder) || duplicates.some((device) => device.serial === holder)) {
+              throw new TRPCError({ code: "BAD_REQUEST", message: "Это номер сканера. Отсканируйте бейдж сотрудника." });
+            }
             for (const dup of duplicates) {
               const covered = input.changes.find((x) => x.serial === dup.serial);
               const freed =
@@ -260,6 +263,22 @@ export const devicesRouter = createRouter({
               : null;
             const version = `${input.id}:${c.serial}`;
             const revision = firstRevision + index;
+            let issuedAt: Date | null = desired?.status === "issued" ? now : null;
+            if (desired?.status === "issued" && realBefore?.status === "issued"
+                && normalizeHolder(desired.holder) === normalizeHolder(realBefore.holder) && row?.issuedAt) {
+              issuedAt = row.issuedAt;
+            }
+            if (desired?.status === "issued" && realBefore?.status === "free" && c.action.startsWith("Отмена:")) {
+              const [prior] = await db.select({ details: auditEvents.details }).from(auditEvents)
+                .where(eq(auditEvents.eventKey, realBefore.version)).limit(1);
+              const priorState = deviceStateSchema.nullable().safeParse((prior?.details as { before?: unknown } | null)?.before);
+              const original = priorState.success ? priorState.data : null;
+              if (original?.status === "issued" && original.issuedAt && normalizeHolder(original.holder) === normalizeHolder(desired.holder)) {
+                issuedAt = new Date(original.issuedAt);
+                writes.push(db.update(debtViolations).set({ returnedAt: null })
+                  .where(eq(debtViolations.violationKey, `${c.serial}:${original.issuedAt}`)));
+              }
+            }
             if (desired === null) {
               writes.push(db
                 .update(devices)
@@ -273,7 +292,7 @@ export const devicesRouter = createRouter({
                 holder: desired.status === "issued" ? desired.holder : "",
                 holderKey: desired.status === "issued" ? normalizeHolder(desired.holder) : "",
                 shift: desired.status === "issued" ? desired.shift : "—",
-                issuedAt: desired.status === "issued" ? parseTs(desired.issuedAt) : null,
+                issuedAt,
                 lastMove: now,
                 defect: desired.defect,
                 version,
@@ -299,28 +318,21 @@ export const devicesRouter = createRouter({
                   },
                 }));
             }
-            const occurredAt = parseTs(c.ts);
-            // Отмена приёма или замены возвращает сканер сотруднику: нарушение снова активно.
-            if (c.before?.status === "free" && c.after?.status === "issued" && c.after.issuedAt) {
-              writes.push(db
-                .update(debtViolations)
-                .set({ returnedAt: null })
-                .where(eq(debtViolations.violationKey, `${c.serial}:${new Date(c.after.issuedAt).toISOString()}`)));
-            }
+            const occurredAt = now;
             if (
-              c.before?.status === "issued" &&
-              c.before.issuedAt &&
+              realBefore?.status === "issued" &&
+              realBefore.issuedAt &&
               c.after?.status === "free" &&
               !c.action.startsWith("Передача от") &&
-              occurredAt.getTime() - new Date(c.before.issuedAt).getTime() > 14 * 3600000
+              occurredAt.getTime() - new Date(realBefore.issuedAt).getTime() > 14 * 3600000
             ) {
               writes.push(db.insert(debtViolations).values({
-                violationKey: `${c.serial}:${new Date(c.before.issuedAt).toISOString()}`,
-                holder: c.before.holder,
-                holderKey: normalizeHolder(c.before.holder),
+                violationKey: `${c.serial}:${new Date(realBefore.issuedAt).toISOString()}`,
+                holder: realBefore.holder,
+                holderKey: normalizeHolder(realBefore.holder),
                 serial: c.serial,
-                issuedAt: new Date(c.before.issuedAt),
-                overdueHours: ((occurredAt.getTime() - new Date(c.before.issuedAt).getTime()) / 3600000).toFixed(1),
+                issuedAt: new Date(realBefore.issuedAt),
+                overdueHours: ((occurredAt.getTime() - new Date(realBefore.issuedAt).getTime()) / 3600000).toFixed(1),
                 returnedAt: occurredAt,
               }).onConflictDoUpdate({ target: debtViolations.violationKey, set: { returnedAt: occurredAt } }));
             }
@@ -334,7 +346,7 @@ export const devicesRouter = createRouter({
               operatorSessionId: ctx.session.sessionId,
               terminalId: input.terminalId,
             }));
-            const realAfter = desired === null ? null : { ...desired, version, lastMove: now.toISOString(), deletedAt: null };
+            const realAfter = desired === null ? null : { ...desired, issuedAt: issuedAt?.toISOString() ?? null, version, lastMove: now.toISOString(), deletedAt: null };
             writes.push(db.insert(auditEvents).values({
               eventKey: `${input.id}:${c.serial}`,
               operatorEmployeeId: ctx.session.employeeId,

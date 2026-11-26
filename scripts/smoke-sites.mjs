@@ -61,6 +61,10 @@ try {
   const initial = await api.devices.pull.query({});
   assert.equal(initial.devices.length, 1);
   const beforeIssue = initial.devices[0];
+  await assert.rejects(operator.devices.applyOperation.mutate(operation(
+    "serial-as-badge", change(beforeIssue, { ...beforeIssue, status: "issued", holder: serial }, "Выдача"),
+  )), /Это номер сканера/);
+  await assert.rejects(operator.devices.applyOperation.mutate({ ...create, employeeId: "OTHER" }), /учётной записью/);
   assert.deepEqual(
     await operator.devices.applyOperation.mutate(operation(
       "issue", change(beforeIssue, { ...beforeIssue, status: "issued", holder: "ТЕСТОВЫЙ СОТРУДНИК" }, "Выдача"),
@@ -70,6 +74,11 @@ try {
   const delta = await api.devices.pull.query({ after: initial.cursor });
   const issued = delta.devices[0];
   assert.equal(issued.status, "issued");
+  const originalTime = Date.now() - 20 * 3600000;
+  await db.prepare("UPDATE devices SET issued_at = ? WHERE serial = ?").bind(originalTime, serial).run();
+  const debts = await api.reports.debts.query();
+  assert.equal(debts.rows.length, 1);
+  assert.equal((await api.reports.violationSummary.query())[0].count, 1);
   assert.deepEqual(
     await operator.devices.applyOperation.mutate(operation("return", change(issued, { ...issued, status: "free" }, "Приём"))),
     { status: "applied" },
@@ -77,14 +86,22 @@ try {
   assert.equal((await api.devices.history.query({ serial })).length, 3);
   assert.equal((await api.reports.fleet.query()).length, 1);
   assert.equal((await api.reports.debts.query()).rows.length, 0);
-  await api.reports.violationSummary.query();
+  const free = (await api.devices.pull.query({})).devices[0];
+  const undo = operation("undo-return", change(free, issued, "Отмена: Приём"));
+  assert.equal((await operator.devices.applyOperation.mutate(undo)).status, "applied");
+  const restored = (await api.devices.pull.query({})).devices[0];
+  assert.equal(restored.issuedAt, new Date(originalTime).toISOString());
+  assert.equal((await api.reports.violationSummary.query())[0].latest.returnedAt, null);
+  const stale = await operator.devices.applyOperation.mutate(operation("stale-return", change(issued, free, "Приём")));
+  assert.equal(stale.status, "conflict");
   const backup = await api.backups.create.mutate();
   assert.equal((await api.backups.list.query())[0].name, backup.name);
   const snapshot = await api.backups.download.query({ name: backup.name });
   assert.equal(snapshot.devices.length, 1);
-  assert.equal(snapshot.movements.length, 3);
+  assert.equal(snapshot.movements.length, 4);
   await api.backups.remove.mutate({ name: backup.name });
   assert.equal((await api.backups.list.query()).length, 0);
+  await assert.rejects(api.backups.download.query({ name: backup.name }), /BACKUP_NOT_FOUND/);
   await api.auth.logout.mutate();
   await assert.rejects(api.auth.session.query(), /OPERATOR_LOGIN_REQUIRED/);
   const login = await api.auth.login.mutate(owner);

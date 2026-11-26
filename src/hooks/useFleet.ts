@@ -65,7 +65,7 @@ export function useFleet(enabled: boolean) {
       }
       const map = data.full ? new Map<string, FleetDevice>() : new Map(prev.map);
       for (const d of data.devices) map.set(d.serial, d);
-      return { cursor: Math.max(prev.cursor, data.cursor), map, loaded: true };
+      return { cursor: data.cursor, map, loaded: true };
     });
     acknowledge(data.devices);
   }, [pull.data, acknowledge]);

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { trpc } from "@/providers/trpc";
-import { downloadText, formatDateTime, toCsv } from "@/lib/terminal";
+import { reportPeriod, downloadText, formatDateTime, toCsv } from "@/lib/terminal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,15 +15,16 @@ function isoLocal(d: Date): string {
 
 export default function Reports() {
   const [from, setFrom] = useState(() => isoLocal(new Date(Date.now() - 24 * 3600 * 1000)));
-  const [to, setTo] = useState(() => isoLocal(new Date()));
+  const [to, setTo] = useState(() => isoLocal(new Date(Date.now() + 60_000)));
   const [serialFilter, setSerialFilter] = useState("");
 
+  const period = reportPeriod(from, to);
   const query = trpc.reports.movements.useQuery({
-    from: new Date(from).toISOString(),
-    to: new Date(to).toISOString(),
+    from: period.from ?? "",
+    to: period.to ?? "",
     serial: serialFilter.trim() || undefined,
     limit: 1000,
-  });
+  }, { enabled: !period.error });
   const fleet = trpc.reports.fleet.useQuery();
   const preferences = trpc.reports.modelPreferences.useQuery();
   const holderUsage = trpc.reports.holderUsage.useQuery();
@@ -35,7 +36,7 @@ export default function Reports() {
   const analytics = useMemo(() => {
     const issues = rows.filter((m) => m.action.startsWith("Выдача") || m.action.startsWith("Замена: выдан"));
     const issued = (fleet.data ?? []).filter((d) => d.status === "issued" && d.issuedAt);
-    const now = Date.now();
+    const now = fleet.dataUpdatedAt;
     const averageHours = issued.length
       ? issued.reduce((sum, d) => sum + Math.max(0, now - new Date(d.issuedAt!).getTime()) / 3600000, 0) / issued.length
       : 0;
@@ -55,8 +56,7 @@ export default function Reports() {
       debtors,
       repairs: [...repairs.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5),
     };
-  }, [rows, fleet.data]);
-  const tooLong = new Date(to).getTime() - new Date(from).getTime() > 31 * 24 * 3600 * 1000;
+  }, [rows, fleet.data, fleet.dataUpdatedAt]);
   const preferenceRows = useMemo(() => {
     const query = preferenceSearch.trim().toLowerCase();
     return (preferences.data ?? []).filter((row) => !query || row.holder.toLowerCase().includes(query));
@@ -293,11 +293,12 @@ export default function Reports() {
             className="h-11 w-44 font-mono uppercase"
           />
         </div>
-        <Button onClick={exportCsv} disabled={rows.length === 0 || tooLong} className="h-11">Экспорт CSV</Button>
+        <Button onClick={exportCsv} disabled={rows.length === 0 || !!period.error} className="h-11">Экспорт CSV</Button>
         <Button onClick={exportFleet} variant="secondary" disabled={!fleet.data || fleet.data.length === 0} className="h-11">
           Парк в CSV
         </Button>
-        {tooLong && <p className="text-sm text-[hsl(var(--st-debt))]">Период больше 31 суток — сократите диапазон.</p>}
+        {rows.length === 1000 && <p className="text-sm">Показаны последние 1000 движений. Для полного экспорта сократите период.</p>}
+        {period.error && <p role="status" className="text-sm">{period.error}</p>}
       </div>
 
       <div className="overflow-auto border border-border">

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { trpc } from "@/providers/trpc";
-import { formatDateTime } from "@/lib/terminal";
+import { reportPeriod, formatDateTime } from "@/lib/terminal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -38,18 +38,19 @@ function isoLocal(d: Date): string {
 
 export default function Audit() {
   const [from, setFrom] = useState(() => isoLocal(new Date(Date.now() - 24 * 3600 * 1000)));
-  const [to, setTo] = useState(() => isoLocal(new Date()));
+  const [to, setTo] = useState(() => isoLocal(new Date(Date.now() + 60_000)));
   const [employee, setEmployee] = useState("");
   const [pages, setPages] = useState<number[]>([]);
 
   const cursor = pages[pages.length - 1];
+  const period = reportPeriod(from, to);
   const query = trpc.reports.audit.useQuery({
-    from: new Date(from).toISOString(),
-    to: new Date(to).toISOString(),
+    from: period.from ?? "",
+    to: period.to ?? "",
     employeeId: employee.trim() || undefined,
     before: cursor,
     limit: 100,
-  });
+  }, { enabled: !period.error });
 
   const rows = query.data ?? [];
   const lastId = rows.length > 0 ? rows[rows.length - 1].id : undefined;
@@ -77,6 +78,7 @@ export default function Audit() {
         </div>
       </div>
 
+      {period.error && <p role="status" className="text-sm">{period.error}</p>}
       <div className="overflow-auto border border-border">
         <table className="w-full border-collapse text-sm">
           <thead className="sticky top-0 bg-card">

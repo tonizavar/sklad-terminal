@@ -57,7 +57,8 @@ export default function Terminal() {
   const fleet = useFleet(true);
   const [now, setNow] = useState(serverNow());
   const [scans, setScans] = useState<Record<WorkMode, string>>({ issue: "", return: "" });
-  const [quickReturn, setQuickReturn] = useState(false);
+  const quickReturnKey = `sklad.quickReturn.${profile?.sessionId}`;
+  const [quickReturn, setQuickReturn] = useState(() => sessionStorage.getItem(quickReturnKey) === "on");
   const [workMode, setWorkMode] = useState<WorkMode>("issue");
   const [mode, setMode] = useState<Mode>({ kind: "idle" });
   const [drawer, setDrawer] = useState<FleetDevice | null>(null);
@@ -73,6 +74,7 @@ export default function Terminal() {
   const returnConfirmRef = useRef<HTMLButtonElement>(null);
   const holderRef = useRef<HTMLInputElement>(null);
   const lastScanRef = useRef<{ serial: string; mode: WorkMode; at: number } | null>(null);
+  const waitingScan = useRef<HTMLFormElement | null>(null);
   const operationQueue = useOperationQueue();
 
   const minute = Math.floor(now.getTime() / 60_000);
@@ -81,9 +83,15 @@ export default function Terminal() {
     to: new Date((minute + 1) * 60_000).toISOString(),
     limit: 30,
   }, { placeholderData: keepPreviousData });
+  const [lookupHolder, setLookupHolder] = useState("");
+  useEffect(() => {
+    if (mode.kind !== "issue") return;
+    const timer = window.setTimeout(() => setLookupHolder(holder.trim()), 200);
+    return () => window.clearTimeout(timer);
+  }, [holder, mode.kind]);
   const holderViolation = trpc.reports.holderViolations.useQuery(
-    { holder: holder.trim() },
-    { enabled: mode.kind === "issue" && holder.trim().length >= 2, staleTime: 30000 },
+    { holder: lookupHolder },
+    { enabled: mode.kind === "issue" && lookupHolder === holder.trim() && lookupHolder.length >= 2, staleTime: 30000 },
   );
 
   // Недавние получатели за неделю — для подсказок при выдаче.
@@ -108,10 +116,11 @@ export default function Terminal() {
         out.push(v);
       }
     };
+    for (const m of recent.data ?? []) push(m.worker);
     for (const m of holdersQ.data ?? []) push(m.worker);
     for (const d of fleet.devices) if (d.status === "issued") push(d.holder);
     return out;
-  }, [holdersQ.data, fleet.devices]);
+  }, [recent.data, holdersQ.data, fleet.devices]);
 
   useEffect(() => {
     const t = setInterval(() => setNow(serverNow()), 15000);
@@ -121,10 +130,27 @@ export default function Terminal() {
   useEffect(() => {
     if (mode.kind === "issue") holderRef.current?.focus();
     if (mode.kind === "return") returnConfirmRef.current?.focus();
-    if (mode.kind === "idle" || mode.kind === "replace_new") {
+    if (mode.kind === "replace_new") issueScanRef.current?.focus();
+    if (mode.kind === "idle") {
       (workMode === "issue" ? issueScanRef : returnScanRef).current?.focus();
     }
   }, [mode.kind, workMode]);
+
+  useEffect(() => {
+    if (!fleet.loaded || !waitingScan.current) return;
+    const form = waitingScan.current;
+    waitingScan.current = null;
+    form.requestSubmit();
+  }, [fleet.loaded]);
+
+  function cancelOperation() {
+    waitingScan.current = null;
+    lastScanRef.current = null;
+    setMode({ kind: "idle" });
+    setHolder("");
+    setDefect("");
+    setScans({ issue: "", return: "" });
+  }
 
   function clearScans() {
     setScans({ issue: "", return: "" });
@@ -141,7 +167,7 @@ export default function Terminal() {
     function onKey(e: KeyboardEvent) {
       if (e.defaultPrevented || e.isComposing) return;
       if (e.key === "Escape") {
-        setMode({ kind: "idle" });
+        cancelOperation();
         setMatchList(null);
         setHolderSearchOpen(false);
         setHolderSearch("");
@@ -308,7 +334,13 @@ export default function Terminal() {
     e.preventDefault();
     setWorkMode(nextMode);
     setMatchList(null);
-    const serial = normalizeScan(scans[nextMode]);
+    const input = (nextMode === "issue" ? issueScanRef : returnScanRef).current;
+    const serial = normalizeScan(input?.value ?? "");
+    if (serial && !fleet.loaded) {
+      waitingScan.current = e.currentTarget as HTMLFormElement;
+      if (fleet.error) void fleet.refetch();
+      return;
+    }
     if (!serial) {
       confirmByEnter();
       return;
@@ -418,6 +450,13 @@ export default function Terminal() {
     e?.preventDefault();
     if (mode.kind !== "issue" || !holder.trim()) return;
     const d = mode.device;
+    if (fleet.bySerial.has(normalizeScan(holder))) {
+      signal("warn");
+      toast.warning("Это номер сканера. Отсканируйте бейдж сотрудника.");
+      setHolder("");
+      holderRef.current?.focus();
+      return;
+    }
     const assigned = findHolderDevice(holder, d.serial);
     if (assigned) {
       setMode({ kind: "replace_confirm", oldDevice: assigned, newDevice: d });
@@ -577,7 +616,7 @@ export default function Terminal() {
           <div className="micro-label text-[hsl(var(--st-issued))]">Выдача сотруднику</div>
           <div className="operation-serial mt-1 truncate font-mono font-semibold">{mode.device.serial}</div>
         </div>
-        <Button type="button" variant="ghost" onClick={() => setMode({ kind: "idle" })}>Отмена</Button>
+        <Button type="button" variant="ghost" onClick={cancelOperation}>Отмена</Button>
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="holder" className="micro-label">Получатель (ID или ФИО)</Label>
@@ -589,7 +628,7 @@ export default function Terminal() {
           <div className="mt-1 text-xs">Сейчас: {holderDevice.serial}. Можно принять его и сразу выдать {mode.device.serial}.</div>
         </div>
       )}
-      {holderViolation.data && holderViolation.data.count > 0 && (
+      {lookupHolder === holder.trim() && holderViolation.data && holderViolation.data.count > 0 && (
         <div className="operation-warning operation-warning-debt" role="alert">
           <div className="font-semibold">Нарушитель: {holderViolation.data.count} {holderViolation.data.count === 1 ? "просрочка" : "просрочки"}</div>
           {holderViolation.data.latest && (
@@ -616,7 +655,7 @@ export default function Terminal() {
           <div className="micro-label text-[hsl(var(--st-free))]">Приёмка на склад</div>
           <div className="operation-serial mt-1 truncate font-mono font-semibold">{mode.device.serial}</div>
         </div>
-        <Button type="button" variant="ghost" onClick={() => setMode({ kind: "idle" })}>Отмена</Button>
+        <Button type="button" variant="ghost" onClick={cancelOperation}>Отмена</Button>
       </div>
       <div className="return-holder">
         <span className="micro-label">Принять от сотрудника</span>
@@ -658,7 +697,7 @@ export default function Terminal() {
             <div className="scan-controls flex items-center gap-2">
               <span
                 className="connection-badge flex items-center gap-1.5 text-xs"
-                data-state={operationQueue.syncError || fleet.error ? "attention" : operationQueue.pendingCount || operationQueue.offline ? "pending" : "saved"}
+                data-state={operationQueue.syncError || fleet.error ? "attention" : operationQueue.pendingCount || operationQueue.offline || !fleet.loaded ? "pending" : "saved"}
                 title={operationQueue.syncError ?? (fleet.error ? "Не удалось обновить реестр. Операции остаются на посту." : "Статус записи операций в общую базу")}
               >
                 <span className="pulse-dot inline-block h-2 w-2 rounded-full" aria-hidden />
@@ -666,7 +705,7 @@ export default function Terminal() {
                   ? "требует внимания"
                   : operationQueue.pendingCount > 0
                     ? `на посту: ${operationQueue.pendingCount}${operationQueue.offline ? " · нет сети" : operationQueue.syncing ? " · отправка" : ""}`
-                    : operationQueue.offline ? "нет сети" : "записано в базу"}
+                    : operationQueue.offline ? "нет сети" : !fleet.loaded ? "загрузка реестра…" : "записано в базу"}
                 {operationQueue.syncError && (
                   <button type="button" className="sync-error-close" onClick={operationQueue.clearSyncError} aria-label="Скрыть предупреждение">×</button>
                 )}
@@ -742,8 +781,12 @@ export default function Terminal() {
                         id={`scanner-input-${value}`}
                         ref={isIssue ? issueScanRef : returnScanRef}
                         value={scans[value]}
-                        onFocus={() => setWorkMode(value)}
-                        onChange={(e) => setScans((prev) => ({ ...prev, [value]: fromRussianKeyboardLayout(e.target.value) }))}
+                        onFocus={() => { if (workMode !== value) waitingScan.current = null; setWorkMode(value); }}
+                        onChange={(e) => {
+                          waitingScan.current = null;
+                          const text = fromRussianKeyboardLayout(e.target.value);
+                          setScans((prev) => ({ ...prev, [value]: text }));
+                        }}
                         placeholder={
                           isIssue && mode.kind === "replace_new"
                             ? "Отсканируйте ИСПРАВНЫЙ сканер…"
@@ -781,7 +824,8 @@ export default function Terminal() {
                         aria-pressed={quickReturn}
                         aria-describedby={quickReturn ? "quick-return-hint" : undefined}
                         onClick={() => {
-                          setQuickReturn((enabled) => !enabled);
+                          sessionStorage.setItem(quickReturnKey, quickReturn ? "off" : "on");
+                          setQuickReturn(!quickReturn);
                           returnScanRef.current?.focus();
                         }}
                       >
@@ -889,7 +933,7 @@ export default function Terminal() {
                     <div className="font-mono text-lg font-semibold">{mode.device.serial}</div>
                     <div className="text-xs text-[hsl(var(--st-issued))]">Шаг 2: отсканируйте исправный свободный сканер</div>
                   </div>
-                  <Button type="button" variant="ghost" onClick={() => setMode({ kind: "idle" })}>Отмена</Button>
+                  <Button type="button" variant="ghost" onClick={cancelOperation}>Отмена</Button>
                 </div>
               </div>
             )}
@@ -901,7 +945,7 @@ export default function Terminal() {
                     <div className="font-mono text-lg font-semibold">{mode.device.serial}</div>
                     <div className="text-xs text-muted-foreground">Отправка в ремонт</div>
                   </div>
-                  <Button type="button" variant="ghost" onClick={() => setMode({ kind: "idle" })}>Отмена</Button>
+                  <Button type="button" variant="ghost" onClick={cancelOperation}>Отмена</Button>
                 </div>
                 <Input
                   value={defect}
@@ -926,7 +970,7 @@ export default function Terminal() {
                       В ремонте{mode.device.defect ? `: ${mode.device.defect}` : ""}
                     </div>
                   </div>
-                  <Button type="button" variant="ghost" onClick={() => setMode({ kind: "idle" })}>Отмена</Button>
+                  <Button type="button" variant="ghost" onClick={cancelOperation}>Отмена</Button>
                 </div>
                 <Button onClick={submitRepairDone} disabled={busy} className="h-12 w-full text-base font-semibold">
                   {busy ? "Запись…" : "Вернуть из ремонта"}
@@ -942,7 +986,7 @@ export default function Terminal() {
                     <div className="font-mono text-lg font-semibold">{mode.serial}</div>
                     <div className="text-xs text-[hsl(var(--st-issued))]">Новый сканер · регистрация</div>
                   </div>
-                  <Button type="button" variant="ghost" onClick={() => setMode({ kind: "idle" })}>Отмена</Button>
+                  <Button type="button" variant="ghost" onClick={cancelOperation}>Отмена</Button>
                 </div>
                 <div className="flex items-center justify-between border border-border bg-background px-3 py-3">
                   <span className="text-sm text-muted-foreground">Модель определена автоматически</span>
@@ -971,7 +1015,7 @@ export default function Terminal() {
                   <Button onClick={submitRetire} disabled={busy} variant="destructive" className="h-12 text-base font-semibold">
                     {busy ? "Запись…" : "Удалить"}
                   </Button>
-                  <Button type="button" variant="ghost" onClick={() => setMode({ kind: "idle" })} className="h-12">Отмена</Button>
+                  <Button type="button" variant="ghost" onClick={cancelOperation} className="h-12">Отмена</Button>
                 </div>
               </div>
             )}
@@ -1051,7 +1095,7 @@ export default function Terminal() {
       <AlertDialog
         open={mode.kind === "replace_confirm"}
         onOpenChange={(open) => {
-          if (!open && !busy) setMode({ kind: "idle" });
+          if (!open && !busy) cancelOperation();
         }}
       >
         {mode.kind === "replace_confirm" && (

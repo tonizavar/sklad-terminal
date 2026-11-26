@@ -11,7 +11,7 @@
     "start": "node scripts/preview-sites.mjs",
     "check": "tsc -b",
     "format": "prettier --write .",
-    "test": "vitest run",
+    "test": "npm run build && node scripts/smoke-sites.mjs",
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
