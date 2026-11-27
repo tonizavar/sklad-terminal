@@ -101,7 +101,7 @@ export default function Debts() {
       operationQueue.enqueue([
         { serial: device.serial, before, after, action: `Возврат от ${before.holder}`, worker: before.holder, ts },
       ]);
-      toast.success(`${device.serial} принят на склад`);
+      toast.success(`${device.serial} — приёмка сохранена на посту`);
     } catch (error) {
       toast.error("Не удалось сохранить операцию на этом посту", { description: error instanceof Error ? error.message : "Ошибка хранилища" });
     } finally {

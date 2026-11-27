@@ -676,7 +676,7 @@ export default function Terminal() {
   );
 
   const receiptState = receipt && (
-    operationQueue.rejectedId === receipt.id ? "rejected" :
+    operationQueue.rejectedIds.has(receipt.id) ? "rejected" :
       operationQueue.pendingIds.has(receipt.id) ? "pending" : "saved"
   );
 
@@ -697,18 +697,15 @@ export default function Terminal() {
             <div className="scan-controls flex items-center gap-2">
               <span
                 className="connection-badge flex items-center gap-1.5 text-xs"
-                data-state={operationQueue.syncError || fleet.error ? "attention" : operationQueue.pendingCount || operationQueue.offline || !fleet.loaded ? "pending" : "saved"}
-                title={operationQueue.syncError ?? (fleet.error ? "Не удалось обновить реестр. Операции остаются на посту." : "Статус записи операций в общую базу")}
+                data-state={fleet.error ? "attention" : operationQueue.pendingCount || operationQueue.offline || !fleet.loaded ? "pending" : "saved"}
+                title={(fleet.error ? "Не удалось обновить реестр. Операции остаются на посту." : "Статус записи операций в общую базу")}
               >
                 <span className="pulse-dot inline-block h-2 w-2 rounded-full" aria-hidden />
-                {operationQueue.syncError || fleet.error
+                {fleet.error
                   ? "требует внимания"
                   : operationQueue.pendingCount > 0
                     ? `на посту: ${operationQueue.pendingCount}${operationQueue.offline ? " · нет сети" : operationQueue.syncing ? " · отправка" : ""}`
                     : operationQueue.offline ? "нет сети" : !fleet.loaded ? "загрузка реестра…" : "записано в базу"}
-                {operationQueue.syncError && (
-                  <button type="button" className="sync-error-close" onClick={operationQueue.clearSyncError} aria-label="Скрыть предупреждение">×</button>
-                )}
               </span>
             </div>
           </div>

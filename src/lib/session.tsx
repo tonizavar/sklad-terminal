@@ -37,7 +37,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const offsetRef = useRef(0);
   const sessionQuery = trpc.auth.session.useQuery(undefined, {
     retry: false,
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: true,
     refetchOnMount: false,
     staleTime: 5 * 60 * 1000,
     enabled: !!localStorage.getItem(TOKEN_KEY),
@@ -64,8 +64,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setClockOffset(offset);
       setLoading(false);
     } else if (sessionQuery.isError) {
-      if (sessionQuery.error.data?.httpStatus === 401) localStorage.removeItem(TOKEN_KEY);
-      setProfile(null);
+      if (sessionQuery.error.data?.httpStatus === 401) {
+        localStorage.removeItem(TOKEN_KEY);
+        setProfile(null);
+      }
       setLoading(false);
     }
   }, [sessionQuery.isSuccess, sessionQuery.isError, sessionQuery.error, sessionQuery.data]);
@@ -80,17 +82,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setProfile(next);
   }, []);
 
+  const clearSession = useCallback(() => {
+    localStorage.removeItem(TOKEN_KEY);
+    setProfile(null);
+    void cache.cancelQueries();
+    cache.removeQueries();
+  }, [cache]);
+
   const logout = useCallback(async () => {
     try {
       await logoutMutation.mutateAsync();
     } catch {
       // Сеть недоступна — локальный выход всё равно завершает смену.
     }
-    localStorage.removeItem(TOKEN_KEY);
-    setProfile(null);
-    await cache.cancelQueries();
-    cache.removeQueries();
-  }, [logoutMutation, cache]);
+    clearSession();
+  }, [logoutMutation, clearSession]);
 
   const serverNow = useCallback(() => new Date(Date.now() + offsetRef.current), []);
 
@@ -99,7 +105,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [profile, loading, clockOffset, setAuth, logout, serverNow],
   );
   return <SessionContext.Provider value={value}>
-    <OperationQueueProvider key={profile?.sessionId ?? "guest"} profile={profile}>{children}</OperationQueueProvider>
+    <OperationQueueProvider key={profile?.sessionId ?? "guest"} profile={profile} onSessionExpired={clearSession}>{children}</OperationQueueProvider>
   </SessionContext.Provider>;
 }
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Navigate, NavLink, Route, Routes, useNavigate } from "react-router";
 import { Toaster } from "@/components/ui/sonner";
 import { SessionProvider, useSession } from "@/lib/session";
+import { useOperationQueue } from "@/lib/operationQueue";
 import { trpc } from "@/providers/trpc";
 import Login from "@/pages/Login";
 import Terminal from "@/pages/Terminal";
@@ -32,8 +33,9 @@ declare const __APP_BUILD_ID__: string;
 
 /** Проверяет опубликованную сборку и обновляет все открытые терминалы. */
 function AutoUpdate() {
+  const { pendingCount } = useOperationQueue();
   useEffect(() => {
-    if (!import.meta.env.PROD) return;
+    if (!import.meta.env.PROD || pendingCount > 0) return;
     let stopped = false;
     let checking = false;
     let reloading = false;
@@ -70,7 +72,7 @@ function AutoUpdate() {
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onVisible);
     };
-  }, []);
+  }, [pendingCount]);
 
   return null;
 }
@@ -96,6 +98,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   const [sound, setSound] = useState(() => localStorage.getItem(SOUND_KEY) !== "off");
   const heartbeat = trpc.auth.heartbeat.useMutation();
   const debtCount = useDebtCount(!!profile);
+  const { pendingCount, offline, syncError, rejectedSerials, clearSyncError } = useOperationQueue();
 
   useEffect(() => {
     heartbeat.mutate();
@@ -180,7 +183,28 @@ function Shell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </header>
-      <main className="shell-main mx-auto w-full max-w-[1600px] flex-1 px-4 py-4">{children}</main>
+      <main className="shell-main mx-auto w-full max-w-[1600px] flex-1 px-4 py-4">
+        {pendingCount > 0 && (
+          <p role="status" className="mb-2 text-xs text-muted-foreground">
+            На посту сохранено операций: {pendingCount}. {offline ? "Ждём связи с сервером." : "Отправляем в общую базу."}
+          </p>
+        )}
+        {syncError && (
+          <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/60 px-3 py-2 text-sm">
+            <div className="min-w-0 break-words">
+              <p>{syncError}</p>
+              {rejectedSerials.length > 1 && (
+                <details className="mt-1 text-xs">
+                  <summary>Серийные номера операции ({rejectedSerials.length})</summary>
+                  <p className="max-h-36 overflow-auto break-all font-mono">{rejectedSerials.join(", ")}</p>
+                </details>
+              )}
+            </div>
+            <button className="underline" type="button" onClick={clearSyncError}>Сверено</button>
+          </div>
+        )}
+        {children}
+      </main>
     </div>
   );
 }

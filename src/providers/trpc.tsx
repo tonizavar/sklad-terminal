@@ -1,5 +1,5 @@
 import { createTRPCReact } from "@trpc/react-query";
-import { httpBatchLink } from "@trpc/client";
+import { httpBatchLink, httpLink, splitLink } from "@trpc/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import superjson from "superjson";
 import type { AppRouter } from "../../server/router";
@@ -18,21 +18,37 @@ const queryClient = new QueryClient({
     },
   },
 });
+const connection = {
+  url: `${import.meta.env.VITE_API_ORIGIN ?? ""}/api/trpc`,
+  transformer: superjson,
+  headers() {
+    const token = localStorage.getItem("sklad.session");
+    return token ? { "x-operator-session": token } : {};
+  },
+  fetch(input, init) {
+    const controller = new AbortController();
+    const upstream = init?.signal;
+    const cancel = () => controller.abort();
+    if (upstream?.aborted) cancel();
+    upstream?.addEventListener("abort", cancel, { once: true });
+    const timeout = window.setTimeout(cancel, 15000);
+    return globalThis.fetch(input, {
+      ...(init ?? {}),
+      credentials: "omit",
+      signal: controller.signal,
+    }).finally(() => {
+      window.clearTimeout(timeout);
+      upstream?.removeEventListener("abort", cancel);
+    });
+  },
+} satisfies Parameters<typeof httpLink<AppRouter>>[0];
+
 const trpcClient = trpc.createClient({
   links: [
-    httpBatchLink({
-      url: `${import.meta.env.VITE_API_ORIGIN ?? ""}/api/trpc`,
-      transformer: superjson,
-      headers() {
-        const token = localStorage.getItem("sklad.session");
-        return token ? { "x-operator-session": token } : {};
-      },
-      fetch(input, init) {
-        return globalThis.fetch(input, {
-          ...(init ?? {}),
-          credentials: "omit",
-        });
-      },
+    splitLink({
+      condition: (operation) => operation.type === "mutation",
+      true: httpLink(connection),
+      false: httpBatchLink(connection),
     }),
   ],
 });

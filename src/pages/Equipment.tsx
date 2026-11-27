@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { scannerModelForSerial, scannerSerialError, MAX_DEVICE_OPERATION_SIZE, STATUS_LABELS, type DeviceChange, type DeviceState, type ScannerModel } from "@contracts/types";
-import { trpc } from "@/providers/trpc";
+import { useOperationQueue } from "@/lib/operationQueue";
 import { useFleet, type FleetDevice } from "@/hooks/useFleet";
 import { useSession } from "@/lib/session";
 import { fromRussianKeyboardLayout, STATUS_STYLE } from "@/lib/terminal";
@@ -42,9 +42,9 @@ function registrationChange(serial: string, model: ScannerModel, ts: string): De
 }
 
 export default function Equipment() {
-  const { profile, serverNow } = useSession();
+  const { serverNow } = useSession();
   const fleet = useFleet(true);
-  const apply = trpc.devices.applyOperation.useMutation();
+  const operationQueue = useOperationQueue();
   const [serial, setSerial] = useState("");
   const [bulkMode, setBulkMode] = useState(false);
   const [bulkSerials, setBulkSerials] = useState("");
@@ -83,30 +83,19 @@ export default function Equipment() {
     return { tooMany, valid, duplicates: [...duplicates], existing: [...existing], invalid: [...invalid] };
   }, [bulkSerials, fleet.bySerial]);
 
-  async function send(changes: DeviceChange[], successText: string): Promise<boolean> {
+  function send(changes: DeviceChange[], successText: string): boolean {
     try {
-      const result = await apply.mutateAsync({
-        id: crypto.randomUUID(),
-        terminalId: profile!.terminalId,
-        changes,
-      });
-      await fleet.refetch();
-      if (result.status === "conflict") {
-        toast.warning("База уже изменилась", {
-          description: "Проверьте номера после обновления списка и повторите действие.",
-        });
-        return false;
-      }
-      toast.success(successText);
+      operationQueue.enqueue(changes);
+      toast.success(successText, { description: "Сохранено на посту и будет отправлено в общую базу." });
       return true;
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Не удалось изменить базу оборудования";
-      toast.error("Операция не выполнена", { description: message });
+      const message = error instanceof Error ? error.message : "Ошибка хранилища";
+      toast.error("Операция не сохранена", { description: message });
       return false;
     }
   }
 
-  async function addDevice(event: FormEvent) {
+  function addDevice(event: FormEvent) {
     event.preventDefault();
     if (!model) {
       toast.error(scannerSerialError(normalizedSerial) ?? "Неверный формат сканера", {
@@ -114,26 +103,26 @@ export default function Equipment() {
       });
       return;
     }
-    const ok = await send(
+    const ok = send(
       [registrationChange(normalizedSerial, model, serverNow().toISOString())],
-      `${normalizedSerial} добавлен в базу`,
+      `${normalizedSerial} поставлен в очередь`,
     );
     if (ok) setSerial("");
   }
 
-  async function addDevices(event: FormEvent) {
+  function addDevices(event: FormEvent) {
     event.preventDefault();
     if (!canAddBulk) return;
     const ts = serverNow().toISOString();
     const changes = preview.valid.map(({ serial, model }) => registrationChange(serial, model, ts));
-    const ok = await send(changes, `Добавлено сканеров: ${changes.length}`);
+    const ok = send(changes, `Сканеров в очереди: ${changes.length}`);
     if (ok) setBulkSerials(preview.invalid.join("\n"));
   }
 
-  async function deleteDevice() {
+  function deleteDevice() {
     if (!deleteTarget) return;
     const device = deleteTarget;
-    const ok = await send(
+    const ok = send(
       [{
         serial: device.serial,
         before: deviceState(device),
@@ -142,12 +131,12 @@ export default function Equipment() {
         worker: "",
         ts: serverNow().toISOString(),
       }],
-      `${device.serial} удалён из базы`,
+      `${device.serial} поставлен в очередь на удаление`,
     );
     if (ok) setDeleteTarget(null);
   }
 
-  const canAddBulk = fleet.loaded && !preview.tooMany && preview.valid.length > 0 && !apply.isPending;
+  const canAddBulk = fleet.loaded && !preview.tooMany && preview.valid.length > 0;
   const skipped = [
     { label: "Уже в базе", serials: preview.existing },
     { label: "Повторы в списке", serials: preview.duplicates },
@@ -173,9 +162,9 @@ export default function Equipment() {
         <section className="h-fit rounded-2xl border border-border/70 bg-secondary/20 p-4" aria-labelledby="add-device-title">
           <h2 id="add-device-title" className="font-semibold">Добавить сканеры</h2>
           <div className="mt-3 grid grid-cols-2 gap-2" role="group" aria-label="Способ добавления">
-            <Button type="button" variant={bulkMode ? "outline" : "secondary"} disabled={apply.isPending}
+            <Button type="button" variant={bulkMode ? "outline" : "secondary"}
               aria-pressed={!bulkMode} onClick={() => setBulkMode(false)}>По одному</Button>
-            <Button type="button" variant={bulkMode ? "secondary" : "outline"} disabled={apply.isPending}
+            <Button type="button" variant={bulkMode ? "secondary" : "outline"}
               aria-pressed={bulkMode} onClick={() => setBulkMode(true)}>Списком</Button>
           </div>
           <p className="mt-1 text-xs leading-5 text-muted-foreground">
@@ -186,7 +175,7 @@ export default function Equipment() {
             <div className="space-y-2">
               <Label htmlFor="bulk-equipment-serials" className="micro-label">Серийные номера</Label>
               <Textarea id="bulk-equipment-serials" rows={7} value={bulkSerials} autoFocus
-                onChange={(event) => setBulkSerials(event.target.value)} disabled={apply.isPending}
+                onChange={(event) => setBulkSerials(event.target.value)}
                 placeholder="Вставьте столбец из Excel или сканируйте по одному в строку"
                 aria-describedby="bulk-equipment-hint" className="max-h-64 min-h-36 resize-y font-mono" />
               <p id="bulk-equipment-hint" className="text-xs text-muted-foreground">
@@ -212,7 +201,7 @@ export default function Equipment() {
             )}
             <Button type="submit" className="min-h-11 w-full" disabled={!canAddBulk}>
               <Plus size={17} aria-hidden />
-              {apply.isPending ? "Сохранение…" : `Добавить в базу (${preview.tooMany ? 0 : preview.valid.length})`}
+              {`Добавить в базу (${preview.tooMany ? 0 : preview.valid.length})`}
             </Button>
           </form>
           ) : (
@@ -233,7 +222,7 @@ export default function Equipment() {
                 {model ? `Модель: ${model}` : normalizedSerial ? "Такой формат не разрешён" : "Zebra — 14 цифр, Point — 10 цифр, Meferi — MEK4CS + 12 цифр"}
               </p>
             </div>
-            <Button type="submit" className="h-11 w-full" disabled={apply.isPending || !model}>
+            <Button type="submit" className="h-11 w-full" disabled={!model || !fleet.loaded || fleet.bySerial.has(normalizedSerial)}>
               <Plus size={17} aria-hidden /> Добавить в базу
             </Button>
           </form>
@@ -282,7 +271,7 @@ export default function Equipment() {
                         variant="ghost"
                         size="sm"
                         className="h-9 text-[hsl(var(--st-debt))]"
-                        disabled={device.status !== "free" || apply.isPending}
+                        disabled={device.status !== "free" || operationQueue.pendingSerials.has(device.serial)}
                         title={device.status === "free" ? "Удалить сканер" : "Сначала примите сканер или верните его из ремонта"}
                         onClick={() => setDeleteTarget(device)}
                       >
@@ -313,13 +302,12 @@ export default function Equipment() {
             <AlertDialogCancel>Отмена</AlertDialogCancel>
             <AlertDialogAction
               className="bg-[hsl(var(--st-debt))] text-white hover:bg-[hsl(var(--st-debt)/0.85)]"
-              disabled={apply.isPending}
               onClick={(event) => {
                 event.preventDefault();
                 void deleteDevice();
               }}
             >
-              {apply.isPending ? "Удаление…" : "Удалить"}
+              Удалить
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

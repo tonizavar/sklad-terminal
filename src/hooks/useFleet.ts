@@ -44,14 +44,14 @@ export function applyOperationOverlays(
 
 /**
  * Парк устройств с дельта-синхронизацией: первая загрузка — полный снимок,
- * дальше только изменения после курсора ревизии. Опрос раз в 30 секунд.
+ * дальше только изменения после курсора ревизии. Опрос раз в 8 секунд при активной вкладке.
  */
 export function useFleet(enabled: boolean) {
   const { overlays, pendingCount, offline, acknowledge } = useOperationQueue();
   const [state, setState] = useState<FleetState>({ cursor: 0, map: new Map(), loaded: false });
   const pull = trpc.devices.pull.useQuery(
     { after: state.cursor },
-    { enabled, refetchInterval: 30000, refetchOnWindowFocus: true, staleTime: 0 },
+    { enabled, refetchInterval: 8000, refetchOnWindowFocus: true, staleTime: 0 },
   );
 
   useEffect(() => {
@@ -59,7 +59,7 @@ export function useFleet(enabled: boolean) {
     if (!data) return;
     setState((prev) => {
       if (!data.full && data.cursor < prev.cursor) return prev;
-      // Пустая дельта не меняет состояние: не перерисовываем весь реестр каждые 5 секунд.
+      // Пустая дельта не меняет состояние и не перерисовывает реестр.
       if (!data.full && data.devices.length === 0 && data.cursor === prev.cursor) {
         return prev.loaded ? prev : { ...prev, loaded: true };
       }

@@ -21,11 +21,12 @@ interface OperationQueueState {
   overlays: QueuedOperation[];
   pendingCount: number;
   pendingIds: ReadonlySet<string>;
-  rejectedId: string | null;
+  rejectedIds: ReadonlySet<string>;
   pendingSerials: ReadonlySet<string>;
   syncing: boolean;
   offline: boolean;
   syncError: string | null;
+  rejectedSerials: string[];
   clearSyncError: () => void;
   acknowledge: (rows: { serial: string; version: string }[]) => void;
 }
@@ -33,12 +34,26 @@ interface OperationQueueState {
 const OperationQueueContext = createContext<OperationQueueState | null>(null);
 
 const ITEM_PREFIX = "sklad.operationOutbox.v2.";
+const REJECTED_PREFIX = "sklad.operationRejected.v1.";
+
+interface Rejection {
+  item: QueuedOperation;
+  message: string;
+}
+
+function parseStored<T>(raw: string | null): T | undefined {
+  try {
+    return raw ? JSON.parse(raw) as T : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 function readQueue(employeeId: string): QueuedOperation[] {
   // Переносим существующую очередь до удаления её прежнего ключа.
-  const legacy = localStorage.getItem(OUTBOX_KEY);
-  if (legacy) {
-    for (const item of JSON.parse(legacy) as QueuedOperation[]) {
+  const legacy = parseStored<QueuedOperation[]>(localStorage.getItem(OUTBOX_KEY));
+  if (Array.isArray(legacy)) {
+    for (const item of legacy) {
       localStorage.setItem(ITEM_PREFIX + item.id, JSON.stringify(item));
     }
     localStorage.removeItem(OUTBOX_KEY);
@@ -47,12 +62,21 @@ function readQueue(employeeId: string): QueuedOperation[] {
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i);
     if (!key?.startsWith(ITEM_PREFIX)) continue;
-    const raw = localStorage.getItem(key);
-    if (!raw) continue;
-    const item: QueuedOperation = JSON.parse(raw);
-    if (item.employeeId === employeeId) items.push(item);
+    const item = parseStored<QueuedOperation>(localStorage.getItem(key));
+    if (item?.employeeId === employeeId && !localStorage.getItem(REJECTED_PREFIX + item.id)) items.push(item);
   }
   return items.sort((a, b) => a.queuedAt - b.queuedAt || a.id.localeCompare(b.id));
+}
+
+function readRejections(employeeId: string): Rejection[] {
+  const result: Rejection[] = [];
+  for (let index = 0; index < localStorage.length; index++) {
+    const key = localStorage.key(index);
+    if (!key?.startsWith(REJECTED_PREFIX)) continue;
+    const rejection = parseStored<Rejection>(localStorage.getItem(key));
+    if (rejection?.item.employeeId === employeeId) result.push(rejection);
+  }
+  return result.sort((a, b) => a.item.queuedAt - b.item.queuedAt);
 }
 
 function httpStatus(error: unknown): number | undefined {
@@ -69,14 +93,18 @@ function errorMessage(error: unknown): string {
  * Общая для всех страниц очередь операций. Записи переживают перезагрузку,
  * отправляются строго по одной; уникальный id делает повторную отправку безопасной.
  */
-export function OperationQueueProvider({ profile, children }: { profile: SessionProfile | null; children: ReactNode }) {
+export function OperationQueueProvider({ profile, children, onSessionExpired }: {
+  profile: SessionProfile | null;
+  children: ReactNode;
+  onSessionExpired: () => void;
+}) {
   const employeeId = profile?.employeeId ?? null;
   const [queue, setQueue] = useState<QueuedOperation[]>([]);
   const [settled, setSettled] = useState<QueuedOperation[]>([]);
   const [syncing, setSyncing] = useState(false);
   const [offline, setOffline] = useState(() => !navigator.onLine);
-  const [rejectedId, setRejectedId] = useState<string | null>(null);
-  const [syncError, setSyncError] = useState<string | null>(null);
+  const [rejections, setRejections] = useState<Rejection[]>([]);
+  const [reviewedIds, setReviewedIds] = useState<string[]>([]);
   const queueRef = useRef<QueuedOperation[]>([]);
   const flushingRef = useRef(false);
   const active = useRef(true);
@@ -85,6 +113,8 @@ export function OperationQueueProvider({ profile, children }: { profile: Session
     return () => { active.current = false; };
   }, []);
   const retryRef = useRef<number | null>(null);
+  const wakeDuringSend = useRef(false);
+  const inFlight = useRef<{ controller: AbortController; startedAt: number } | null>(null);
   const flushRef = useRef<() => void>(() => {});
   const utils = trpc.useUtils();
 
@@ -92,6 +122,7 @@ export function OperationQueueProvider({ profile, children }: { profile: Session
     const next = employeeId ? readQueue(employeeId) : [];
     queueRef.current = next;
     setQueue(next);
+    setRejections(employeeId ? readRejections(employeeId) : []);
   }, [employeeId]);
 
   const removeItem = useCallback((id: string) => {
@@ -105,7 +136,7 @@ export function OperationQueueProvider({ profile, children }: { profile: Session
   // безопасна: сервер возвращает прежний результат по id операции.
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
-      if (event.key !== OUTBOX_KEY && !event.key?.startsWith(ITEM_PREFIX)) return;
+      if (event.key !== OUTBOX_KEY && !event.key?.startsWith(ITEM_PREFIX) && !event.key?.startsWith(REJECTED_PREFIX)) return;
       reloadQueue();
       if (event.newValue === null && employeeId) void utils.devices.pull.invalidate();
       queueMicrotask(() => flushRef.current());
@@ -129,10 +160,16 @@ export function OperationQueueProvider({ profile, children }: { profile: Session
     ]);
   }, [utils]);
 
+  const reject = useCallback((item: QueuedOperation, message: string) => {
+    localStorage.setItem(REJECTED_PREFIX + item.id, JSON.stringify({ item, message }));
+    removeItem(item.id);
+  }, [removeItem]);
+
   const flush = useCallback(async () => {
     if (!active.current) return;
-    if (!employeeId || flushingRef.current || !navigator.onLine) {
-      setOffline(!navigator.onLine);
+    if (!employeeId || flushingRef.current) return;
+    if (!navigator.onLine) {
+      setOffline(true);
       return;
     }
     if (retryRef.current !== null) {
@@ -144,26 +181,28 @@ export function OperationQueueProvider({ profile, children }: { profile: Session
     setOffline(false);
     let shouldRefresh = false;
     let retryLater = false;
+    let needsLogin = false;
 
     try {
       while (active.current && queueRef.current.length > 0) {
         const item = queueRef.current[0];
+        const controller = new AbortController();
+        inFlight.current = { controller, startedAt: Date.now() };
+        const timeout = window.setTimeout(() => controller.abort(), 15000);
         try {
           const result = await utils.client.devices.applyOperation.mutate({
             id: item.id,
             terminalId: item.terminalId,
             changes: item.changes,
             employeeId: item.employeeId,
-          });
+          }, { signal: controller.signal });
           shouldRefresh = true;
           if (result.status === "conflict") {
-            setRejectedId(item.id);
             const details = `${result.serials?.join(", ") ?? item.changes.map((c) => c.serial).join(", ")}. Реестр обновлён — повторите действие.`;
-            setSyncError(`Операция отклонена: данные изменил другой пост. ${details}`);
+            reject(item, `Другой пост изменил данные. ${details}`);
             toast.warning("Операция отклонена: данные изменил другой пост", {
               description: details,
             });
-            removeItem(item.id);
             await refresh();
           } else {
             // Не убираем оптимистичное изменение до прихода ревизии с сервера.
@@ -172,34 +211,51 @@ export function OperationQueueProvider({ profile, children }: { profile: Session
           }
         } catch (error) {
           const status = httpStatus(error);
+          if (status === 401 || (status === 403 && errorMessage(error) === "PIN_CHANGE_REQUIRED")) {
+            needsLogin = true;
+            if (active.current) {
+              toast.info("Войдите снова, чтобы отправить сохранённые операции.");
+              onSessionExpired();
+            }
+            break;
+          }
           // Только окончательные бизнес-отказы снимаются с очереди. Ошибки входа,
           // недоступный маршрут и сбой сервера сохраняют операцию до повторной попытки.
-          const permanent = status !== undefined && [400, 403, 409, 413, 422].includes(status);
+          const permanent = status !== undefined && [400, 403, 409, 413, 422].includes(status)
+            && errorMessage(error) !== "Повторите операцию: состояние склада изменилось.";
           if (!permanent) {
             setOffline(true);
             retryLater = true;
             break;
           }
           shouldRefresh = true;
-          setRejectedId(item.id);
-          setSyncError(`Операция не принята сервером: ${errorMessage(error)}`);
-          removeItem(item.id);
+          try {
+            reject(item, `Операция не принята сервером: ${errorMessage(error)}`);
+          } catch {
+            retryLater = true;
+            break;
+          }
           toast.error("Операция не принята сервером", { description: errorMessage(error) });
           await refresh();
+        } finally {
+          window.clearTimeout(timeout);
+          inFlight.current = null;
         }
       }
-      if (shouldRefresh && !retryLater) await refresh();
+      if (shouldRefresh && !needsLogin) void refresh();
     } finally {
       flushingRef.current = false;
       setSyncing(false);
+      const retryDelay = wakeDuringSend.current ? 0 : 5000;
+      wakeDuringSend.current = false;
       if (active.current && retryLater && employeeId) {
-        retryRef.current = window.setTimeout(() => flushRef.current(), 5000);
-      } else if (queueRef.current.length > 0) {
+        retryRef.current = window.setTimeout(() => flushRef.current(), retryDelay);
+      } else if (active.current && !needsLogin && queueRef.current.length > 0) {
         // Операция могла попасть в очередь, пока обновлялись данные после отправки.
         queueMicrotask(() => flushRef.current());
       }
     }
-  }, [employeeId, refresh, removeItem, utils]);
+  }, [employeeId, onSessionExpired, refresh, reject, removeItem, utils]);
   flushRef.current = () => void flush();
 
   const enqueue = useCallback((changes: DeviceChange[]) => {
@@ -223,19 +279,48 @@ export function OperationQueueProvider({ profile, children }: { profile: Session
   }, [employeeId, queue.length]);
 
   useEffect(() => {
-    const onOnline = () => {
-      setOffline(false);
+    if (!employeeId) return;
+    let lastWake = 0;
+    let lastTick = Date.now();
+    const wake = () => {
+      const now = Date.now();
+      if (now - lastWake < 700) return;
+      lastWake = now;
+      reloadQueue();
+      if (flushingRef.current) wakeDuringSend.current = true;
+      const request = inFlight.current;
+      if (request && now - request.startedAt > 15000) request.controller.abort();
       void flush();
+      if (navigator.onLine) {
+        void utils.devices.pull.invalidate();
+        void utils.reports.debts.invalidate();
+      }
     };
+    const onVisible = () => { if (document.visibilityState === "visible") wake(); };
     const onOffline = () => setOffline(true);
-    window.addEventListener("online", onOnline);
+    const heartbeat = window.setInterval(() => {
+      const now = Date.now();
+      if (now - lastTick > 10000 && document.visibilityState === "visible") wake();
+      lastTick = now;
+    }, 5000);
+    const onResume = () => { lastWake = 0; wake(); };
+    window.addEventListener("online", onResume);
     window.addEventListener("offline", onOffline);
+    window.addEventListener("focus", onVisible);
+    window.addEventListener("pageshow", wake);
+    document.addEventListener("visibilitychange", onVisible);
+    document.addEventListener("resume", onResume);
     return () => {
-      window.removeEventListener("online", onOnline);
+      window.removeEventListener("online", onResume);
       window.removeEventListener("offline", onOffline);
+      window.removeEventListener("focus", onVisible);
+      window.removeEventListener("pageshow", wake);
+      document.removeEventListener("visibilitychange", onVisible);
+      document.removeEventListener("resume", onResume);
+      window.clearInterval(heartbeat);
       if (retryRef.current !== null) window.clearTimeout(retryRef.current);
     };
-  }, [flush]);
+  }, [employeeId, flush, reloadQueue, utils]);
 
   const acknowledge = useCallback((rows: { serial: string; version: string }[]) => {
     if (!rows.length) return;
@@ -255,7 +340,17 @@ export function OperationQueueProvider({ profile, children }: { profile: Session
     });
   }, []);
 
-  const clearSyncError = useCallback(() => setSyncError(null), []);
+  const firstRejection = rejections[0];
+  const clearSyncError = useCallback(() => {
+    if (!firstRejection) return;
+    localStorage.removeItem(ITEM_PREFIX + firstRejection.item.id);
+    localStorage.removeItem(REJECTED_PREFIX + firstRejection.item.id);
+    setReviewedIds((previous) => [...previous, firstRejection.item.id]);
+    reloadQueue();
+  }, [firstRejection, reloadQueue]);
+  const rejectedIds = useMemo(() => new Set([...reviewedIds, ...rejections.map(({ item }) => item.id)]), [rejections, reviewedIds]);
+  const rejectedSerials = useMemo(() => firstRejection?.item.changes.map(({ serial }) => serial) ?? [], [firstRejection]);
+  const syncError = firstRejection ? `${firstRejection.message} (${rejections.length} требуют сверки)` : null;
   const pendingSerials = useMemo(() => new Set(
     queue.flatMap((item) => item.changes.map((change) => change.serial)),
   ), [queue]);
@@ -267,14 +362,15 @@ export function OperationQueueProvider({ profile, children }: { profile: Session
     overlays: [...settled, ...queue],
     pendingCount: queue.length,
     pendingIds,
-    rejectedId,
+    rejectedIds,
     pendingSerials,
     syncing,
     offline,
     syncError,
+    rejectedSerials,
     clearSyncError,
     acknowledge,
-  }), [enqueue, settled, queue, pendingIds, rejectedId, pendingSerials, syncing, offline, syncError, clearSyncError, acknowledge]);
+  }), [enqueue, settled, queue, pendingIds, rejectedIds, pendingSerials, syncing, offline, syncError, rejectedSerials, clearSyncError, acknowledge]);
 
   return <OperationQueueContext.Provider value={value}>{children}</OperationQueueContext.Provider>;
 }
