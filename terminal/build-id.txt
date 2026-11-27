@@ -1,1 +1,1 @@
-warehouse-supabase-1
+warehouse-supabase-2
