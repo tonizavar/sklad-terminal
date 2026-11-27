@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { and, desc, eq, gt, count } from "drizzle-orm";
-import { TRPCError } from "@trpc/server";
 import { createRouter, publicQuery } from "../middleware";
 import { operatorProcedure } from "../session";
 import { getDb } from "../queries/connection";
