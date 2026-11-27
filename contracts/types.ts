@@ -52,6 +52,8 @@ export const STATUS_LABELS: Record<DeviceStatus, string> = {
 };
 
 export const EMPLOYEE_ID_PATTERN = /^[A-Z0-9_.-]{2,45}$/;
+export const MAX_DEVICE_OPERATION_SIZE = 500;
+
 /** Общий формат нужен для чтения старых записей и истории. */
 export const SERIAL_PATTERN = /^(SN;)?[A-Z0-9_.-]{2,60}$/;
 export const PIN_PATTERN = /^[0-9]{6,12}$/;

@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { scannerModelForSerial, scannerSerialError, STATUS_LABELS, type DeviceChange, type DeviceState } from "@contracts/types";
+import { scannerModelForSerial, scannerSerialError, MAX_DEVICE_OPERATION_SIZE, STATUS_LABELS, type DeviceChange, type DeviceState, type ScannerModel } from "@contracts/types";
 import { trpc } from "@/providers/trpc";
 import { useFleet, type FleetDevice } from "@/hooks/useFleet";
 import { useSession } from "@/lib/session";
@@ -9,6 +9,7 @@ import { fromRussianKeyboardLayout, STATUS_STYLE } from "@/lib/terminal";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import {
   AlertDialog,
@@ -26,11 +27,27 @@ function deviceState(device: FleetDevice): DeviceState {
   return state;
 }
 
+function registrationChange(serial: string, model: ScannerModel, ts: string): DeviceChange {
+  return {
+    serial,
+    before: null,
+    after: {
+      serial, model, status: "free", holder: "", shift: "—", issuedAt: null,
+      lastMove: ts, defect: "", version: "initial", deletedAt: null,
+    },
+    action: `Регистрация · ${model}`,
+    worker: "",
+    ts,
+  };
+}
+
 export default function Equipment() {
   const { profile, serverNow } = useSession();
   const fleet = useFleet(true);
   const apply = trpc.devices.applyOperation.useMutation();
   const [serial, setSerial] = useState("");
+  const [bulkMode, setBulkMode] = useState(false);
+  const [bulkSerials, setBulkSerials] = useState("");
   const [search, setSearch] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<FleetDevice | null>(null);
 
@@ -43,17 +60,40 @@ export default function Equipment() {
       .sort((a, b) => a.serial.localeCompare(b.serial, "ru", { numeric: true }));
   }, [fleet.devices, search]);
 
-  async function send(change: DeviceChange, successText: string): Promise<boolean> {
+  const preview = useMemo(() => {
+    const tokens = bulkSerials.trim().split(/[\s,;]+/, MAX_DEVICE_OPERATION_SIZE + 1).filter(Boolean);
+    const tooMany = tokens.length > MAX_DEVICE_OPERATION_SIZE;
+    const duplicates = new Set<string>();
+    const existing = new Set<string>();
+    const invalid = new Set<string>();
+    const valid: { serial: string; model: ScannerModel }[] = [];
+    const seen = new Set<string>();
+    for (const token of tokens) {
+      const serial = fromRussianKeyboardLayout(token).toUpperCase();
+      if (seen.has(serial)) {
+        duplicates.add(serial);
+        continue;
+      }
+      seen.add(serial);
+      const model = scannerModelForSerial(serial);
+      if (fleet.bySerial.has(serial)) existing.add(serial);
+      else if (!model) invalid.add(serial);
+      else valid.push({ serial, model });
+    }
+    return { tooMany, valid, duplicates: [...duplicates], existing: [...existing], invalid: [...invalid] };
+  }, [bulkSerials, fleet.bySerial]);
+
+  async function send(changes: DeviceChange[], successText: string): Promise<boolean> {
     try {
       const result = await apply.mutateAsync({
         id: crypto.randomUUID(),
         terminalId: profile!.terminalId,
-        changes: [change],
+        changes,
       });
       await fleet.refetch();
       if (result.status === "conflict") {
         toast.warning("База уже изменилась", {
-          description: "Проверьте серийный номер и повторите действие.",
+          description: "Проверьте номера после обновления списка и повторите действие.",
         });
         return false;
       }
@@ -74,49 +114,45 @@ export default function Equipment() {
       });
       return;
     }
-    const ts = serverNow().toISOString();
-    const after: DeviceState = {
-      serial: normalizedSerial,
-      model,
-      status: "free",
-      holder: "",
-      shift: "—",
-      issuedAt: null,
-      lastMove: ts,
-      defect: "",
-      version: "initial",
-      deletedAt: null,
-    };
     const ok = await send(
-      {
-        serial: normalizedSerial,
-        before: null,
-        after,
-        action: `Регистрация · ${model}`,
-        worker: "",
-        ts,
-      },
+      [registrationChange(normalizedSerial, model, serverNow().toISOString())],
       `${normalizedSerial} добавлен в базу`,
     );
     if (ok) setSerial("");
+  }
+
+  async function addDevices(event: FormEvent) {
+    event.preventDefault();
+    if (!canAddBulk) return;
+    const ts = serverNow().toISOString();
+    const changes = preview.valid.map(({ serial, model }) => registrationChange(serial, model, ts));
+    const ok = await send(changes, `Добавлено сканеров: ${changes.length}`);
+    if (ok) setBulkSerials(preview.invalid.join("\n"));
   }
 
   async function deleteDevice() {
     if (!deleteTarget) return;
     const device = deleteTarget;
     const ok = await send(
-      {
+      [{
         serial: device.serial,
         before: deviceState(device),
         after: null,
         action: "Удаление из парка",
         worker: "",
         ts: serverNow().toISOString(),
-      },
+      }],
       `${device.serial} удалён из базы`,
     );
     if (ok) setDeleteTarget(null);
   }
+
+  const canAddBulk = fleet.loaded && !preview.tooMany && preview.valid.length > 0 && !apply.isPending;
+  const skipped = [
+    { label: "Уже в базе", serials: preview.existing },
+    { label: "Повторы в списке", serials: preview.duplicates },
+    { label: "Неверный формат", serials: preview.invalid },
+  ].filter(({ serials }) => serials.length > 0);
 
   return (
     <div className="equipment-page min-w-0">
@@ -135,10 +171,51 @@ export default function Equipment() {
 
       <div className="equipment-layout grid min-w-0 gap-5 xl:grid-cols-[340px_minmax(0,1fr)]">
         <section className="h-fit rounded-2xl border border-border/70 bg-secondary/20 p-4" aria-labelledby="add-device-title">
-          <h2 id="add-device-title" className="font-semibold">Добавить сканер</h2>
+          <h2 id="add-device-title" className="font-semibold">Добавить сканеры</h2>
+          <div className="mt-3 grid grid-cols-2 gap-2" role="group" aria-label="Способ добавления">
+            <Button type="button" variant={bulkMode ? "outline" : "secondary"} disabled={apply.isPending}
+              aria-pressed={!bulkMode} onClick={() => setBulkMode(false)}>По одному</Button>
+            <Button type="button" variant={bulkMode ? "secondary" : "outline"} disabled={apply.isPending}
+              aria-pressed={bulkMode} onClick={() => setBulkMode(true)}>Списком</Button>
+          </div>
           <p className="mt-1 text-xs leading-5 text-muted-foreground">
             Модель определится автоматически по серийному номеру.
           </p>
+          {bulkMode ? (
+          <form onSubmit={addDevices} className="mt-5 space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="bulk-equipment-serials" className="micro-label">Серийные номера</Label>
+              <Textarea id="bulk-equipment-serials" rows={7} value={bulkSerials} autoFocus
+                onChange={(event) => setBulkSerials(event.target.value)} disabled={apply.isPending}
+                placeholder="Вставьте столбец из Excel или сканируйте по одному в строку"
+                aria-describedby="bulk-equipment-hint" className="max-h-64 min-h-36 resize-y font-mono" />
+              <p id="bulk-equipment-hint" className="text-xs text-muted-foreground">
+                До {MAX_DEVICE_OPERATION_SIZE} номеров за раз. Разделители — строки, пробелы, запятые или точки с запятой.
+              </p>
+            </div>
+            {preview.tooMany ? (
+              <p role="status" className="text-sm text-destructive">Разделите список на несколько частей.</p>
+            ) : bulkSerials.trim() && (
+              <div className="space-y-2 text-sm" role="status">
+                {fleet.loaded ? <p>Готово к добавлению: {preview.valid.length}</p> : <p>Проверяем список по базе…</p>}
+                {skipped.length > 0 && (
+                  <ul className="max-h-36 space-y-1 overflow-auto rounded-lg border border-border p-2 text-xs">
+                    {skipped.map(({ label, serials }) => (
+                      <li key={label} className="break-all">
+                        <span className="font-semibold">{label} ({serials.length})</span>
+                        <span className="text-muted-foreground"> — {serials.join(", ")}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+            <Button type="submit" className="min-h-11 w-full" disabled={!canAddBulk}>
+              <Plus size={17} aria-hidden />
+              {apply.isPending ? "Сохранение…" : `Добавить в базу (${preview.tooMany ? 0 : preview.valid.length})`}
+            </Button>
+          </form>
+          ) : (
           <form onSubmit={addDevice} className="mt-5 space-y-4">
             <div className="space-y-2">
               <Label htmlFor="equipment-serial" className="micro-label">Серийный номер</Label>
@@ -160,6 +237,7 @@ export default function Equipment() {
               <Plus size={17} aria-hidden /> Добавить в базу
             </Button>
           </form>
+          )}
         </section>
 
         <section className="min-w-0" aria-labelledby="equipment-list-title">

@@ -1,12 +1,12 @@
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { and, asc, desc, eq, gt, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { createRouter } from "../middleware";
 import { operatorProcedure } from "../session";
 import { getDb } from "../queries/connection";
 import { auditEvents, counters, debtViolations, devices, movements, operations, revisionGuard } from "../../db/schema";
-import { scannerModelForSerial, scannerSerialError, SERIAL_PATTERN, type ApplyResult, type DeviceState } from "../../contracts/types";
+import { scannerModelForSerial, scannerSerialError, MAX_DEVICE_OPERATION_SIZE, SERIAL_PATTERN, type ApplyResult, type DeviceState } from "../../contracts/types";
 
 const deviceStateSchema = z.object({
   serial: z.string().regex(SERIAL_PATTERN),
@@ -97,7 +97,7 @@ export const devicesRouter = createRouter({
         id: z.string().min(8).max(200),
         terminalId: z.string().min(8).max(100),
         employeeId: z.string().optional(),
-        changes: z.array(changeSchema).min(1).max(500),
+        changes: z.array(changeSchema).min(1).max(MAX_DEVICE_OPERATION_SIZE),
       }),
     )
     .mutation(async ({ input, ctx }): Promise<ApplyResult> => {
@@ -163,10 +163,10 @@ export const devicesRouter = createRouter({
             .onConflictDoUpdate({ target: counters.id, set: { value: base + input.changes.length } }),
         ];
         const mismatches: string[] = [];
-        const currentRows = new Map<string, typeof devices.$inferSelect>();
+        const rows = await db.select().from(devices).where(inArray(devices.serial, serials));
+        const currentRows = new Map(rows.map((row) => [row.serial, row]));
         for (const c of input.changes) {
-          const [row] = await db.select().from(devices).where(eq(devices.serial, c.serial)).limit(1);
-          if (row) currentRows.set(c.serial, row);
+          const row = currentRows.get(c.serial);
           if (row && ctx.session.role !== "owner" && (row.deletedAt || row.status === "repair")) {
             throw new TRPCError({ code: "FORBIDDEN", message: "OWNER_REQUIRED" });
           }
@@ -254,6 +254,9 @@ export const devicesRouter = createRouter({
           }));
         } else {
           const now = new Date();
+          const newDevices: (typeof devices.$inferInsert)[] = [];
+          const movementRows: (typeof movements.$inferInsert)[] = [];
+          const auditRows: (typeof auditEvents.$inferInsert)[] = [];
           for (const [index, c] of input.changes.entries()) {
             const row = currentRows.get(c.serial);
             const realBefore = row ? toState(row) : null;
@@ -298,24 +301,13 @@ export const devicesRouter = createRouter({
                 deletedAt: null,
                 revision,
               };
-              writes.push(db
-                .insert(devices)
-                .values(values)
-                .onConflictDoUpdate({ target: devices.serial,
-                  set: {
-                    model: values.model,
-                    status: values.status,
-                    holder: values.holder,
-                    holderKey: values.holderKey,
-                    shift: values.shift,
-                    issuedAt: values.issuedAt,
-                    lastMove: values.lastMove,
-                    defect: values.defect,
-                    version: values.version,
-                    deletedAt: null,
-                    revision: values.revision,
-                  },
-                }));
+              if (c.before === null) {
+                newDevices.push(values);
+              } else {
+                writes.push(db.update(devices)
+                  .set(values)
+                  .where(eq(devices.serial, c.serial)));
+              }
             }
             const occurredAt = now;
             if (
@@ -335,7 +327,7 @@ export const devicesRouter = createRouter({
                 returnedAt: occurredAt,
               }).onConflictDoUpdate({ target: debtViolations.violationKey, set: { returnedAt: occurredAt } }));
             }
-            writes.push(db.insert(movements).values({
+            movementRows.push({
               eventId: `${input.id}:${c.serial}`,
               serial: c.serial,
               action: c.action,
@@ -344,9 +336,9 @@ export const devicesRouter = createRouter({
               operatorEmployeeId: ctx.session.employeeId,
               operatorSessionId: ctx.session.sessionId,
               terminalId: input.terminalId,
-            }));
+            });
             const realAfter = desired === null ? null : { ...desired, issuedAt: issuedAt?.toISOString() ?? null, version, lastMove: now.toISOString(), deletedAt: null };
-            writes.push(db.insert(auditEvents).values({
+            auditRows.push({
               eventKey: `${input.id}:${c.serial}`,
               operatorEmployeeId: ctx.session.employeeId,
               operatorSessionId: ctx.session.sessionId,
@@ -354,8 +346,10 @@ export const devicesRouter = createRouter({
               action: classifyAction(realBefore, realAfter),
               details: { serial: c.serial, before: realBefore, after: realAfter, operationId: input.id },
               capturedAt: occurredAt,
-            }));
+            });
           }
+          if (newDevices.length) writes.push(db.insert(devices).values(newDevices));
+          writes.push(db.insert(movements).values(movementRows), db.insert(auditEvents).values(auditRows));
           result = { status: "applied" };
         }
         writes.push(db.insert(operations).values({
