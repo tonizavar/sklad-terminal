@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { gzipSync, gunzipSync } from "node:zlib";
 
 export function packSnapshot(snapshot: unknown) {

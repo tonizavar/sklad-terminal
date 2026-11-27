@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { scrypt } from "@noble/hashes/scrypt.js";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
