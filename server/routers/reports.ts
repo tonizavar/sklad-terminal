@@ -251,7 +251,7 @@ export const reportsRouter = createRouter({
     }).from(debtViolations).groupBy(holderKey).as("grouped");
     const rows = await db.select({ latest: debtViolations, count: grouped.count })
       .from(debtViolations).innerJoin(grouped, eq(debtViolations.id, grouped.latestId));
-    return rows.map(({ latest, count }) => ({ holder: latest.holder, count, latest }))
+    return rows.map(({ latest, count }) => ({ holder: latest.holder, count: Number(count), latest }))
       .sort((a, b) => b.count - a.count || a.holder.localeCompare(b.holder, "ru"));
   }),
 
