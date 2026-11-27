@@ -4,10 +4,11 @@ import react from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 
 // Один идентификатор попадает в браузерный бандл и в build-id.txt для API.
-const buildId = process.env.APP_BUILD_ID || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+const buildId = process.env.APP_BUILD_ID ?? process.env.VERCEL_DEPLOYMENT_ID ?? process.env.VERCEL_GIT_COMMIT_SHA ?? "dev";
 
 // https://vite.dev/config/
 export default defineConfig({
+  base: process.env.PAGES_BASE ?? "/",
   define: {
     __APP_BUILD_ID__: JSON.stringify(buildId),
   },

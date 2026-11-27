@@ -1,7 +1,7 @@
 import "@/lib/logger";
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter } from 'react-router'
+import { HashRouter } from 'react-router'
 import './index.css'
 import './modern.css'
 import './wow.css'
@@ -14,16 +14,16 @@ delete document.documentElement.dataset.design
 
 if ("serviceWorker" in navigator && import.meta.env.PROD) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
+    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {});
   });
 }
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <BrowserRouter>
+    <HashRouter>
       <TRPCProvider>
         <App />
       </TRPCProvider>
-    </BrowserRouter>
+    </HashRouter>
   </StrictMode>,
 )

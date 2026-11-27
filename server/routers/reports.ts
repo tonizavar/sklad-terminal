@@ -278,14 +278,15 @@ export const reportsRouter = createRouter({
     const nowMs = serverNow.getTime();
     if (rows.some((row) => row.issuedAt && nowMs - row.issuedAt.getTime() > 14 * 3600000)) {
       // Один запрос на весь пост даже при большом числе просрочек.
-      await db.run(sql`
-        INSERT INTO debt_violations (violation_key, holder, holder_key, serial, issued_at, overdue_hours)
-        SELECT serial || ':' || strftime('%Y-%m-%dT%H:%M:%fZ', issued_at / 1000.0, 'unixepoch'),
-               holder, holder_key, serial, issued_at, printf('%.1f', (${nowMs} - issued_at) / 3600000.0)
-        FROM devices WHERE status = 'issued' AND deleted_at IS NULL AND issued_at < ${nowMs - 14 * 3600000}
+      await db.execute(sql`
+        INSERT INTO sklad_terminal.debt_violations (violation_key, holder, holder_key, serial, issued_at, overdue_hours)
+        SELECT serial || ':' || to_char(to_timestamp(issued_at / 1000.0) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+               holder, holder_key, serial, issued_at, round((${nowMs}::bigint - issued_at) / 3600000.0, 1)::text
+        FROM sklad_terminal.devices WHERE status = 'issued' AND deleted_at IS NULL AND issued_at < ${nowMs - 14 * 3600000}
         ON CONFLICT(violation_key) DO UPDATE SET holder = excluded.holder,
           holder_key = excluded.holder_key, overdue_hours = excluded.overdue_hours
-        WHERE holder != excluded.holder OR holder_key != excluded.holder_key OR overdue_hours != excluded.overdue_hours
+        WHERE (debt_violations.holder, debt_violations.holder_key, debt_violations.overdue_hours)
+              IS DISTINCT FROM (excluded.holder, excluded.holder_key, excluded.overdue_hours)
       `);
     }
     return { rows, serverTime: serverNow.toISOString() };

@@ -42,7 +42,7 @@ function AutoUpdate() {
       if (stopped || checking || reloading) return;
       checking = true;
       try {
-        const response = await fetch("/api/version", { cache: "no-store" });
+        const response = await fetch(`${import.meta.env.VITE_API_ORIGIN ?? ""}/api/version`, { cache: "no-store" });
         if (!response.ok) return;
         const data = (await response.json()) as { version?: string };
         if (stopped || !data.version || data.version === __APP_BUILD_ID__) return;

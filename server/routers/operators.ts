@@ -57,7 +57,7 @@ export const operatorsRouter = createRouter({
         .update(operators)
         .set({ pinChangeRequired: true })
         .where(eq(operators.employeeId, input.employeeId));
-      if (updated.meta.changes === 0) throw new TRPCError({ code: "NOT_FOUND", message: "OPERATOR_NOT_FOUND" });
+      if (updated.rowCount === 0) throw new TRPCError({ code: "NOT_FOUND", message: "OPERATOR_NOT_FOUND" });
       await db
         .update(operatorSessions)
         .set({ revokedAt: new Date() })
@@ -83,7 +83,7 @@ export const operatorsRouter = createRouter({
         .update(operators)
         .set({ active: input.active })
         .where(eq(operators.employeeId, input.employeeId));
-      if (updated.meta.changes === 0) throw new TRPCError({ code: "NOT_FOUND", message: "OPERATOR_NOT_FOUND" });
+      if (updated.rowCount === 0) throw new TRPCError({ code: "NOT_FOUND", message: "OPERATOR_NOT_FOUND" });
       if (!input.active) {
         await db
           .update(operatorSessions)

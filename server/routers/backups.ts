@@ -12,17 +12,17 @@ const RETENTION_DAYS = 30;
 
 async function createSnapshot() {
   const db = getDb();
-  const [fleet, history, audit, staff] = await db.batch([
-    db.select().from(devices).where(isNull(devices.deletedAt)),
-    db.select().from(movements),
-    db.select().from(auditEvents),
-    db.select({
+  const [fleet, history, audit, staff] = await db.transaction((tx) => Promise.all([
+    tx.select().from(devices).where(isNull(devices.deletedAt)),
+    tx.select().from(movements),
+    tx.select().from(auditEvents),
+    tx.select({
       employeeId: operators.employeeId,
       displayName: operators.displayName,
       role: operators.role,
       active: operators.active,
     }).from(operators),
-  ]);
+  ]), { isolationLevel: "repeatable read", accessMode: "read only" });
   return {
     version: 1,
     createdAt: new Date().toISOString(),
@@ -66,7 +66,7 @@ export const backupsRouter = createRouter({
       .select({
         name: backups.name,
         createdAt: backups.createdAt,
-        size: sql<number>`LENGTH(CAST(${backups.snapshot} AS BLOB))`,
+        size: sql<number>`octet_length(${backups.snapshot}::text)`,
       })
       .from(backups)
       .where(isNull(backups.hiddenAt))

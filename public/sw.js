@@ -1,4 +1,4 @@
-const CACHE = "sklad-static-v2";
+const CACHE = "sklad-pages-terminal-v1";
 const STATIC_TYPES = ["style", "script", "font", "image", "manifest"];
 
 self.addEventListener("install", () => self.skipWaiting());
@@ -6,7 +6,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("sklad-pages-terminal-") && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -16,7 +16,7 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
-  if (url.pathname.startsWith("/api/")) return;
+  if (url.origin !== self.location.origin || !url.href.startsWith(self.registration.scope)) return;
   if (request.mode === "navigate") {
     event.respondWith(fetch(request).catch(() => caches.match(request)));
     return;

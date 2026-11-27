@@ -45,3 +45,5 @@ coverage/
 .sites-runtime/
 .wrangler/
 __pycache__/
+
+/supabase/functions/warehouse-terminal/server.mjs

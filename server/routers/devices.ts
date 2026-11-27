@@ -1,5 +1,4 @@
 import { isDeepStrictEqual } from "node:util";
-import type { BatchItem } from "drizzle-orm/batch";
 import { z } from "zod";
 import { and, asc, desc, eq, gt, isNull, ne, or, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
@@ -138,7 +137,7 @@ export const devicesRouter = createRouter({
       const payload = { changes: input.changes, terminal: input.terminalId, operator: ctx.session.employeeId };
 
       for (let attempt = 0; attempt < 4; attempt++) {
-        const [[counter], [previous]] = await db.batch([
+        const [[counter], [previous]] = await Promise.all([
           db.select().from(counters).where(eq(counters.id, "device_revision")),
           db.select().from(operations).where(eq(operations.id, input.id)).limit(1),
         ]);
@@ -154,9 +153,9 @@ export const devicesRouter = createRouter({
 
         const base = counter?.value ?? 0;
         const firstRevision = base + 1;
-        const writes: [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]] = [
+        const writes: { getSQL: () => ReturnType<typeof sql> }[] = [
           db.insert(revisionGuard).values({
-            valid: sql`COALESCE((SELECT value FROM counters WHERE id = 'device_revision'), 0) = ${base}`,
+            valid: sql`CASE WHEN COALESCE((SELECT value FROM sklad_terminal.counters WHERE id = 'device_revision'), 0) = ${base} THEN 1 ELSE 0 END`,
           }),
           db.delete(revisionGuard),
           db.insert(counters)
@@ -366,11 +365,18 @@ export const devicesRouter = createRouter({
           operatorEmployeeId: ctx.session.employeeId,
         }));
         try {
-          await db.batch(writes);
+          await db.transaction(async (tx) => {
+            await tx.execute(sql`lock table sklad_terminal.counters in share row exclusive mode`);
+            for (const write of writes) {
+              // Use the query builder's original SQL and typed parameter bindings.
+              await tx.execute(write.getSQL());
+            }
+          });
           return result;
         } catch (error) {
           const cause = error instanceof Error ? error.cause : null;
-          if (!String(cause ?? error).includes("revision_guard_valid")) throw error;
+          if (!cause || typeof cause !== "object" || !("constraint" in cause) ||
+              cause.constraint !== "revision_guard_valid") throw error;
         }
       }
       throw new TRPCError({ code: "CONFLICT", message: "Повторите операцию: состояние склада изменилось." });

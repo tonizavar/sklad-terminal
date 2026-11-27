@@ -1,4 +1,6 @@
 import { Hono } from "hono";
+import { cors } from "hono/cors";
+import { withDatabase } from "./queries/connection";
 import { bodyLimit } from "hono/body-limit";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { appRouter } from "./router";
@@ -7,15 +9,11 @@ import { log } from "./lib/logger";
 import { handleClientLog } from "./lib/clientlog";
 import { REQUEST_ID_HEADER, runWithRequestId } from "./lib/requestcontext";
 
-import { withDb } from "./queries/connection";
-import { importRows } from "./import";
 
 declare const __APP_BUILD_ID__: string;
-declare const __ENABLE_LEGACY_IMPORT__: boolean;
 
-export type Bindings = { DB: D1Database; IMPORT_SECRET?: string };
-const app = new Hono<{ Bindings: Bindings }>();
-const buildId = typeof __APP_BUILD_ID__ === "string" ? __APP_BUILD_ID__ : "dev";
+const app = new Hono();
+const buildId = typeof __APP_BUILD_ID__ === "string" ? __APP_BUILD_ID__ : process.env.APP_BUILD_ID ?? process.env.VERCEL_DEPLOYMENT_ID ?? process.env.VERCEL_GIT_COMMIT_SHA ?? "dev";
 
 // One middleware for both halves of request observability, because they need the
 // same scope and the same id:
@@ -62,9 +60,15 @@ app.use("*", async (c, next) => {
 // rebuild throw `TypeError: Cannot read private member #state ...`, so every
 // bodyless request (DELETE/PATCH on the app's own REST routes) 500s at dispatch.
 // /api/log keeps its own 64KB caps in lib/clientlog.ts, so it needs no middleware.
+app.use("/api/*", cors({
+  origin: process.env.ALLOWED_ORIGIN ?? "https://tonizavar.github.io",
+  allowHeaders: ["content-type", "x-operator-session"],
+  allowMethods: ["GET", "POST", "OPTIONS"],
+  maxAge: 3600,
+}));
 app.use("/api/trpc/*", bodyLimit({ maxSize: 50 * 1024 * 1024 }));
 app.use("/api/trpc/*", async (c) => {
-  return withDb(c.env.DB, () => fetchRequestHandler({
+  return withDatabase(() => fetchRequestHandler({
     endpoint: "/api/trpc",
     req: c.req.raw,
     router: appRouter,
@@ -85,9 +89,6 @@ app.get("/api/version", (c) => {
   c.header("Cache-Control", "no-store, max-age=0");
   return c.json({ version: buildId });
 });
-if (__ENABLE_LEGACY_IMPORT__) {
-  app.post("/api/import", bodyLimit({ maxSize: 1024 * 1024 }), importRows);
-}
 app.all("/api/*", (c) => c.json({ error: "Not Found" }, 404));
 
 // Unhandled request errors must reach /tmp/kimi-logs/app.log, not just stdout:

@@ -20,17 +20,6 @@ const idInput = z
 const pinInput = z.string().regex(PIN_PATTERN, "PIN_REQUIRES_6_TO_12_DIGITS");
 const terminalInput = z.string().trim().min(8).max(100);
 
-function isDuplicateEntry(error: unknown): boolean {
-  let current: unknown = error;
-  for (let depth = 0; depth < 4 && current; depth++) {
-    if (typeof current !== "object") return false;
-    if ("code" in current && current.code === "ER_DUP_ENTRY") return true;
-    if ("message" in current && String(current.message).includes("UNIQUE constraint failed")) return true;
-    current = "cause" in current ? current.cause : null;
-  }
-  return false;
-}
-
 function toProfile(row: typeof operators.$inferSelect, sessionId: string, terminalId: string, expiresAt: Date): SessionProfile {
   return {
     employeeId: row.employeeId,
@@ -73,85 +62,6 @@ export const authRouter = createRouter({
     const [row] = await db.select({ total: count() }).from(operators).where(eq(operators.role, "owner"));
     return { configured: (row?.total ?? 0) > 0 };
   }),
-
-  /** Первичная настройка: создаёт первого создателя. Работает один раз. */
-  setup: publicQuery
-    .input(
-      z.object({
-        employeeId: idInput,
-        pin: pinInput,
-        displayName: z.string().trim().max(100).default(""),
-        terminalId: terminalInput,
-      }),
-    )
-    .mutation(async ({ input }) => {
-      const db = getDb();
-      const [existing] = await db.select({ total: count() }).from(operators).where(eq(operators.role, "owner"));
-      if ((existing?.total ?? 0) > 0) {
-        throw new TRPCError({ code: "FORBIDDEN", message: "SETUP_ALREADY_DONE" });
-      }
-      await db.insert(operators).values({
-        employeeId: input.employeeId,
-        displayName: input.displayName || "Создатель",
-        pinHash: hashPin(input.pin),
-        role: "owner",
-      });
-      await db.insert(auditEvents).values({
-        operatorEmployeeId: input.employeeId,
-        terminalId: input.terminalId,
-        action: "owner_setup",
-      });
-      const { token, sessionId, expiresAt } = await openSession(input.employeeId, input.terminalId);
-      await touchTerminal(input.terminalId, input.employeeId);
-      const [row] = await db.select().from(operators).where(eq(operators.employeeId, input.employeeId)).limit(1);
-      return { status: "ok" as const, token, profile: toProfile(row, sessionId, input.terminalId, expiresAt), serverTime: new Date().toISOString() };
-    }),
-
-  /** Первый вход сотрудника: сам создаёт оператора и сразу получает сессию. */
-  register: publicQuery
-    .input(
-      z.object({
-        employeeId: idInput,
-        displayName: z.string().trim().min(2, "Укажите фамилию и имя").max(100),
-        pin: pinInput,
-        terminalId: terminalInput,
-      }),
-    )
-    .mutation(async ({ input }) => {
-      const db = getDb();
-      const [existing] = await db.select({ employeeId: operators.employeeId }).from(operators).where(eq(operators.employeeId, input.employeeId)).limit(1);
-      if (existing) throw new TRPCError({ code: "CONFLICT", message: "OPERATOR_EXISTS" });
-      try {
-        await db.insert(operators).values({
-          employeeId: input.employeeId,
-          displayName: input.displayName,
-          pinHash: hashPin(input.pin),
-          role: "operator",
-          active: true,
-        });
-      } catch (error) {
-        if (isDuplicateEntry(error)) {
-          throw new TRPCError({ code: "CONFLICT", message: "OPERATOR_EXISTS" });
-        }
-        throw error;
-      }
-      const { token, sessionId, expiresAt } = await openSession(input.employeeId, input.terminalId);
-      await db.insert(auditEvents).values({
-        operatorEmployeeId: input.employeeId,
-        operatorSessionId: sessionId,
-        terminalId: input.terminalId,
-        action: "operator_self_register",
-        details: { employeeId: input.employeeId },
-      });
-      await touchTerminal(input.terminalId, input.employeeId);
-      const [operator] = await db.select().from(operators).where(eq(operators.employeeId, input.employeeId)).limit(1);
-      return {
-        status: "ok" as const,
-        token,
-        profile: toProfile(operator, sessionId, input.terminalId, expiresAt),
-        serverTime: new Date().toISOString(),
-      };
-    }),
 
   /** Вход по ID и PIN с ограничением попыток. */
   login: publicQuery

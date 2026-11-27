@@ -4,15 +4,15 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "node scripts/preview-sites.mjs",
-    "build": "node scripts/build-sites.mjs",
+    "dev": "vite",
+    "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "start": "node scripts/preview-sites.mjs",
     "check": "tsc -b",
     "format": "prettier --write .",
-    "test": "npm run build && node scripts/smoke-sites.mjs",
-    "db:generate": "drizzle-kit generate"
+    "test": "node scripts/smoke-hosted.mjs",
+    "db:generate": "drizzle-kit generate",
+    "build:edge": "node scripts/build-edge.mjs"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "2.0.78",
@@ -62,6 +62,7 @@
     "lucide-react": "^0.562.0",
     "mysql2": "^3.14.1",
     "next-themes": "^0.4.6",
+    "pg": "8.23.1",
     "react": "^19.2.0",
     "react-day-picker": "^9.13.0",
     "react-dom": "^19.2.0",
@@ -81,6 +82,7 @@
     "@hono/vite-dev-server": "^0.19.0",
     "@noble/hashes": "^2.4.0",
     "@types/node": "^24.10.1",
+    "@types/pg": "8.23.1",
     "@types/react": "^19.2.5",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.1.1",
