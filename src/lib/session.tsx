@@ -43,7 +43,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     refetchOnReconnect: "always",
     refetchOnMount: false,
     staleTime: 5 * 60 * 1000,
-    enabled: !!localStorage.getItem(TOKEN_KEY),
+    enabled: online && !!localStorage.getItem(TOKEN_KEY),
+    refetchInterval: (query) => !profile && query.state.status === "error" ? 5000 : false,
   });
   const logoutMutation = trpc.auth.logout.useMutation();
 
