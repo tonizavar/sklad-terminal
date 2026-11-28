@@ -1044,7 +1044,16 @@
   }
   [data-theme="gta"] .scan-pane-heading h2 { font-size: clamp(25px, 7vw, 34px); }
   [data-theme="gta"] .scan-input { scroll-margin-top: 115px; }
-  .fleet-model-column { display: none; }
+  .fleet-model-column,
+  .fleet-table col:nth-child(2) { display: none; }
+  .fleet-table col:first-child,
+  .fleet-table tr > :first-child { width: 48%; }
+  .fleet-table col:nth-child(3),
+  .fleet-table tr > :nth-child(3) { width: 29%; }
+  .fleet-table col:nth-child(7),
+  .fleet-table tr > :nth-child(7) { width: 23%; }
+  .fleet-table tr > :is(th, td) { padding-inline: 8px; }
+  .mobile-scan-switch { margin-block: 8px 12px; }
   .fleet-identity { width: 48%; overflow-wrap: anywhere; }
   .fleet-mobile-detail {
     display: block;
