@@ -1,22 +1,51 @@
-const http=require('node:http'),fs=require('node:fs'),path=require('node:path');
-const root=path.resolve(__dirname,'..');
-let deployment='reset';
-http.createServer((req,res)=>{
- const name=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
- if(name==='/__test_deployment' && req.method==='POST'){
-  let body='';req.setEncoding('utf8');req.on('data',chunk=>{body+=chunk;if(body.length>80)req.destroy();});
-  req.on('end',()=>{if(!/^[a-z0-9-]{1,60}$/.test(body))return res.writeHead(400).end();deployment=body;res.writeHead(204).end();});
-  return;
- }
- const file=path.resolve(root,'.'+(name==='/'?'/index.html':name));
- if(!file.startsWith(root+path.sep)) {res.writeHead(403).end();return;}
- fs.readFile(file,(error,body)=>{
-  if(error){res.writeHead(404).end();return;}
-  if(deployment!=='reset'){
-   if(name==='/sw.js')body=body.toString().replace(/(const CACHE = '[^']+)(')/,`$1-${deployment}$2`);
-   if(name==='/'||name==='/index.html')body=body.toString().replace('<html ',`<html data-test-deployment="${deployment}" `);
+const http = require('node:http');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+
+const root = path.resolve(__dirname, '..');
+const classic = process.argv.includes('--classic');
+const pagesPrefix = '/sklad-terminal';
+const classicRef = '24b8c61';
+const legacyFiles = classic
+  ? Object.fromEntries(['index.html', 'sw.js'].map(file => [
+      file, execFileSync('git', ['show', `${classicRef}:${file}`], { cwd: root, encoding: 'utf8' }),
+    ]))
+  : {};
+const mime = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp',
+  '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8',
+};
+let deployment = 'reset';
+
+http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, 'http://localhost');
+    if (classic && url.pathname === '/__test_deployment' && req.method === 'POST') {
+      let body = '';
+      for await (const chunk of req) {
+        body += chunk;
+        if (body.length > 80) return res.writeHead(400).end();
+      }
+      if (!/^[a-z0-9-]{1,60}$/.test(body)) return res.writeHead(400).end();
+      deployment = body;
+      return res.writeHead(204).end();
+    }
+
+    let name = decodeURIComponent(url.pathname);
+    if (!classic && name.startsWith(pagesPrefix + '/')) name = name.slice(pagesPrefix.length);
+    if (!name.startsWith('/')) return res.writeHead(404).end();
+    const relative = name.slice(1) + (name.endsWith('/') ? 'index.html' : '');
+    const file = path.resolve(root, relative);
+    if (!file.startsWith(root + path.sep)) return res.writeHead(403).end();
+    let body = legacyFiles[relative] ?? await fs.readFile(file);
+    if (classic && deployment !== 'reset') {
+      if (relative === 'sw.js') body = body.replace(/(const CACHE = '[^']+)(')/, `$1-${deployment}$2`);
+      if (relative === 'index.html') body = body.replace('<html ', `<html data-test-deployment="${deployment}" `);
+    }
+    res.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': mime[path.extname(file)] || 'application/octet-stream' }).end(body);
+  } catch (error) {
+    res.writeHead(error.code === 'ENOENT' || error.code === 'EISDIR' ? 404 : 400).end();
   }
-  res.setHeader('Cache-Control','no-store');
-  res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html');res.end(body);
- });
-}).listen(Number(process.env.PLAYWRIGHT_PORT||4173),'127.0.0.1');
+}).listen(Number(process.env.PLAYWRIGHT_PORT || 4173), '127.0.0.1');
