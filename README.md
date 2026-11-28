@@ -4,9 +4,9 @@ React и Vite обслуживают интерфейс на GitHub Pages. Supab
 
 ## Исходники и сборка
 
-Требуется Node.js 24. Установите зависимости командой `npm ci`, затем выполните `npm run check`. Для сборки интерфейса задайте `PAGES_BASE=/sklad-terminal/terminal/`, `VITE_API_ORIGIN` с адресом Edge Function без завершающего слеша и идентификатор версии `APP_BUILD_ID`, затем выполните `npm run build`. Результат находится в `dist/public/`. Комплект публикуется в каталоге `terminal/` сайта GitHub Pages.
+Требуется Node.js 24. Установите зависимости командой `npm ci`, затем выполните `npm run check`. Для сборки интерфейса задайте `PAGES_BASE=/sklad-terminal/terminal/`, `VITE_API_ORIGIN` с адресом Edge Function без завершающего слеша и идентификатор версии `APP_BUILD_ID`, затем выполните `npm run build`. Результат находится в `dist/public/`. Комплект публикуется в каталоге `terminal/` сайта GitHub Pages. При изменении файлов фронтенда меняйте `APP_BUILD_ID`: он используется для уведомления и версионирования офлайн-кэша. Версия Edge Function не участвует в обновлении клиента.
 
-Для серверной сборки задайте тот же `APP_BUILD_ID` и выполните `npm run build:edge`. Edge Function находится в `supabase/functions/warehouse-terminal/` и получает подключение из своей переменной `SUPABASE_DB_URL`. Для клиентских запросов используются сессии самого терминала. В Edge Function проверка JWT Supabase отключена, а сервер проверяет сессию и роль на защищённых маршрутах.
+Для серверной сборки задайте свой `APP_BUILD_ID` и выполните `npm run build:edge`. Edge Function находится в `supabase/functions/warehouse-terminal/` и получает подключение из своей переменной `SUPABASE_DB_URL`. Для клиентских запросов используются сессии самого терминала. В Edge Function проверка JWT Supabase отключена, а сервер проверяет сессию и роль на защищённых маршрутах.
 
 ## База данных
 

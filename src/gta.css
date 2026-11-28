@@ -955,3 +955,103 @@
   }
 
 }
+
+/* The artwork remains on the login screen. The work area prioritizes scanning. */
+.mobile-scan-switch,
+.fleet-mobile-detail {
+  display: none;
+}
+
+[data-theme="gta"] .scan-controls .connection-badge[data-state="saved"],
+[data-theme="gta"] .shell-main table thead th {
+  color: hsl(var(--foreground) / .78);
+}
+[data-theme="gta"] .scan-controls .connection-badge[data-state="saved"] {
+  border-color: hsl(var(--border));
+}
+[data-theme="gta"] .scan-controls .connection-badge[data-state="saved"] .pulse-dot {
+  background: currentColor;
+}
+[data-theme="gta"] .terminal-update {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 8px 14px;
+  border-bottom: 1px solid hsl(var(--border));
+  background: hsl(var(--card));
+  font-size: .875rem;
+}
+.terminal-update button {
+  min-height: 40px;
+  padding-inline: 12px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 6px;
+}
+.terminal-update button:disabled {
+  color: hsl(var(--muted-foreground));
+}
+.terminal-update button:focus-visible,
+.mobile-scan-switch button:focus-visible {
+  outline: 2px solid hsl(var(--foreground));
+  outline-offset: 2px;
+}
+
+@media (max-width: 767px) {
+  [data-theme="gta"] .scan-workspace-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 12px;
+    background-image: linear-gradient(110deg, #201222, #12141f);
+  }
+  [data-theme="gta"] .scan-workspace-header h1 {
+    margin: 0;
+    font-size: clamp(21px, 5.8vw, 28px);
+  }
+  [data-theme="gta"] .scan-kicker,
+  [data-theme="gta"] .receipt-slot[data-empty] {
+    display: none;
+  }
+  .mobile-scan-switch {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .mobile-scan-switch button {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border: 1px solid hsl(var(--border));
+    border-radius: 9px;
+    font-weight: 700;
+  }
+  .mobile-scan-switch button[data-mode="issue"] { --mode-accent: var(--gta-pink); }
+  .mobile-scan-switch button[data-mode="return"] { --mode-accent: var(--gta-teal); }
+  .mobile-scan-switch button[aria-pressed="true"] {
+    border-color: hsl(var(--mode-accent) / .7);
+    background: hsl(var(--mode-accent) / .12);
+    color: hsl(var(--mode-accent));
+  }
+  .mobile-scan-switch button:disabled { opacity: .55; }
+  .scan-workspace[data-work-mode="return"] .scan-panel-return { order: -1; }
+  [data-theme="gta"] .scan-panel {
+    padding: 16px;
+    scroll-margin-top: 115px;
+  }
+  [data-theme="gta"] .scan-pane-heading h2 { font-size: clamp(25px, 7vw, 34px); }
+  [data-theme="gta"] .scan-input { scroll-margin-top: 115px; }
+  .fleet-model-column { display: none; }
+  .fleet-identity { width: 48%; overflow-wrap: anywhere; }
+  .fleet-mobile-detail {
+    display: block;
+    margin-top: 4px;
+    color: hsl(var(--muted-foreground));
+    font-family: inherit;
+    font-size: .75rem;
+  }
+  .fleet-mobile-detail:empty { display: none; }
+}

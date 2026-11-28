@@ -687,7 +687,7 @@ export default function Terminal() {
     <div className="terminal-layout grid gap-4 lg:grid-cols-12">
       {/* Два постоянных окна вместо переключателя режимов */}
       <div className="scan-column min-w-0 space-y-4 lg:col-span-12">
-        <section className="scan-workspace" aria-label="Сканирование">
+        <section className="scan-workspace" data-work-mode={workMode} aria-label="Сканирование">
           <div className="scan-workspace-header">
             <div className="scan-heading">
               <span className="scan-kicker"><ScanLine size={15} aria-hidden /> Рабочий терминал</span>
@@ -710,7 +710,27 @@ export default function Terminal() {
             </div>
           </div>
 
-          <div className="receipt-slot" role="status" aria-atomic="true">
+          <div className="mobile-scan-switch" role="group" aria-label="Режим сканирования">
+            {(["issue", "return"] as const).map((value) => {
+              const issue = value === "issue";
+              const target = issue ? issueScanRef : returnScanRef;
+              return (
+                <button key={value} type="button" data-mode={value}
+                  aria-controls={`scan-panel-${value}`}
+                  aria-pressed={workMode === value}
+                  disabled={busy || (mode.kind !== "idle" && !(mode.kind === "replace_new" && issue))}
+                  onClick={() => {
+                    target.current?.focus({ preventScroll: true });
+                    window.requestAnimationFrame(() => target.current?.scrollIntoView({ block: "nearest" }));
+                  }}>
+                  {issue ? <ArrowUpRight size={17} aria-hidden /> : <ArrowDownToLine size={17} aria-hidden />}
+                  {issue ? "Выдача" : "Приёмка"}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="receipt-slot" data-empty={!receipt || undefined} role="status" aria-atomic="true">
             {receipt ? (
               <div key={receipt.id} className="operation-receipt" data-state={receiptState} data-operation={receipt.operation}>
                 <span className="receipt-check" aria-hidden>
@@ -718,11 +738,11 @@ export default function Terminal() {
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold" title={receipt.text}>
-                    {receiptState === "rejected" ? "Операция отклонена" : receipt.text}
+                    {receiptState === "rejected" ? "Нужна сверка" : receipt.text}
                   </p>
                   <p className="truncate text-xs text-muted-foreground">
                     {receiptState === "rejected" ? "Проверьте предупреждение и повторите действие" :
-                      receiptState === "pending" ? "На посту · ждёт отправки" : "Записано в общую базу"}
+                      receiptState === "pending" ? "Сохранено на посту · ждёт связи с базой" : "Записано в общую базу"}
                   </p>
                 </div>
                 {receipt.undo && receiptState !== "rejected" && (
@@ -750,6 +770,7 @@ export default function Terminal() {
               return (
                 <section
                   key={value}
+                  id={`scan-panel-${value}`}
                   className={cn(
                     "scan-panel",
                     `scan-panel-${value}`,

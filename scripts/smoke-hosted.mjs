@@ -16,7 +16,10 @@ for (const [, path] of html.matchAll(/(?:src|href)="([^"]*\/assets\/[^"]+)"/g)) 
 const version = await get("/version");
 assert.equal(version.status, 200);
 assert.equal(version.headers.get("access-control-allow-origin"), origin);
-assert.equal((await version.json()).version, (await (await fetch(new URL("build-id.txt", site))).text()).trim());
+assert.match((await version.json()).version, /^[a-zA-Z0-9._-]{1,100}$/);
+const frontendVersion = await fetch(new URL("build-id.txt", site));
+assert.equal(frontendVersion.status, 200);
+assert.match((await frontendVersion.text()).trim(), /^[a-zA-Z0-9._-]{1,100}$/);
 
 const status = await get("/trpc/auth.status");
 assert.equal(status.status, 200);

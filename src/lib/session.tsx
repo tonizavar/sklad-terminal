@@ -20,6 +20,7 @@ export function getTerminalId(): string {
 interface SessionState {
   profile: SessionProfile | null;
   loading: boolean;
+  connectionRequired: boolean;
   /** Смещение серверных часов, мс (serverTime - clientTime). */
   clockOffset: number;
   setAuth: (token: string, profile: SessionProfile, serverTime?: string) => void;
@@ -33,16 +34,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const cache = useQueryClient();
   const [profile, setProfile] = useState<SessionProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [online, setOnline] = useState(() => navigator.onLine);
   const [clockOffset, setClockOffset] = useState(0);
   const offsetRef = useRef(0);
   const sessionQuery = trpc.auth.session.useQuery(undefined, {
     retry: false,
     refetchOnWindowFocus: true,
+    refetchOnReconnect: "always",
     refetchOnMount: false,
     staleTime: 5 * 60 * 1000,
     enabled: !!localStorage.getItem(TOKEN_KEY),
   });
   const logoutMutation = trpc.auth.logout.useMutation();
+
+  useEffect(() => {
+    const onNetworkChange = () => setOnline(navigator.onLine);
+    window.addEventListener("online", onNetworkChange);
+    window.addEventListener("offline", onNetworkChange);
+    return () => {
+      window.removeEventListener("online", onNetworkChange);
+      window.removeEventListener("offline", onNetworkChange);
+    };
+  }, []);
 
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
@@ -100,9 +113,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const serverNow = useCallback(() => new Date(Date.now() + offsetRef.current), []);
 
+  const connectionRequired = !!localStorage.getItem(TOKEN_KEY) && !profile && (!online || sessionQuery.isError);
   const value = useMemo(
-    () => ({ profile, loading, clockOffset, setAuth, logout, serverNow }),
-    [profile, loading, clockOffset, setAuth, logout, serverNow],
+    () => ({ profile, loading: loading || connectionRequired, connectionRequired, clockOffset, setAuth, logout, serverNow }),
+    [profile, loading, connectionRequired, clockOffset, setAuth, logout, serverNow],
   );
   return <SessionContext.Provider value={value}>
     <OperationQueueProvider key={profile?.sessionId ?? "guest"} profile={profile} onSessionExpired={clearSession}>{children}</OperationQueueProvider>

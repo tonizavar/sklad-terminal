@@ -154,7 +154,7 @@ export function FleetTable({
           <thead className="sticky top-0 z-10 bg-card">
             <tr className="text-left">
               <th className="micro-label border-b border-border px-3 py-2 font-semibold">Серийный №</th>
-              <th className="micro-label border-b border-border px-3 py-2 font-semibold">Модель</th>
+              <th className="fleet-model-column micro-label border-b border-border px-3 py-2 font-semibold">Модель</th>
               <th className="micro-label border-b border-border px-3 py-2 font-semibold">Статус</th>
               <th className="micro-label hidden border-b border-border px-3 py-2 font-semibold md:table-cell">Получатель</th>
               <th className="micro-label hidden border-b border-border px-3 py-2 font-semibold lg:table-cell">Смена</th>
@@ -192,8 +192,11 @@ export function FleetTable({
                     debt && "bg-[hsl(var(--st-debt)/0.06)]",
                   )}
                 >
-                  <td className="px-3 py-2.5 font-mono font-medium">{d.serial}</td>
-                  <td className="px-3 py-2.5 text-muted-foreground">{d.model || "—"}</td>
+                  <td className="fleet-identity px-3 py-2.5 font-mono font-medium">
+                    <span>{d.serial}</span>
+                    <span className="fleet-mobile-detail">{[d.model, d.holder].filter(Boolean).join(" · ")}</span>
+                  </td>
+                  <td className="fleet-model-column px-3 py-2.5 text-muted-foreground">{d.model || "—"}</td>
                   <td className="px-3 py-2.5">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className={cn("status-badge inline-flex items-center gap-1.5 border px-1.5 py-0.5 text-xs font-semibold", st.className)}>

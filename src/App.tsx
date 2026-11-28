@@ -31,50 +31,63 @@ export const SOUND_KEY = "sklad.sound";
 
 declare const __APP_BUILD_ID__: string;
 
-/** Проверяет опубликованную сборку и обновляет все открытые терминалы. */
-function AutoUpdate() {
+/** Проверяет версию опубликованных файлов независимо от версии API. */
+function UpdateNotice() {
   const { pendingCount } = useOperationQueue();
+  const [available, setAvailable] = useState(false);
   useEffect(() => {
-    if (!import.meta.env.PROD || pendingCount > 0) return;
-    let stopped = false;
+    if (!import.meta.env.PROD) return;
+    const controller = new AbortController();
     let checking = false;
-    let reloading = false;
 
     async function checkVersion() {
-      if (stopped || checking || reloading) return;
+      if (checking) return;
       checking = true;
       try {
-        const response = await fetch(`${import.meta.env.VITE_API_ORIGIN ?? ""}/api/version`, { cache: "no-store" });
+        const response = await fetch(import.meta.env.BASE_URL + "build-id.txt", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
         if (!response.ok) return;
-        const data = (await response.json()) as { version?: string };
-        if (stopped || !data.version || data.version === __APP_BUILD_ID__) return;
-        reloading = true;
-        const registration = await navigator.serviceWorker?.getRegistration();
-        await registration?.update().catch(() => {});
-        if (!stopped) window.location.reload();
+        const version = (await response.text()).trim();
+        if (/^[a-zA-Z0-9._-]{1,100}$/.test(version) && !controller.signal.aborted) {
+          setAvailable(version !== __APP_BUILD_ID__);
+        }
       } catch {
-        // При временном обрыве связи остаёмся на текущей версии.
+        // При потере сети оставляем текущий рабочий экран.
       } finally {
         checking = false;
       }
     }
 
     void checkVersion();
-    const timer = window.setInterval(() => void checkVersion(), 15000);
+    const timer = window.setInterval(checkVersion, 15000);
     const onVisible = () => {
       if (document.visibilityState === "visible") void checkVersion();
     };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
     return () => {
-      stopped = true;
+      controller.abort();
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onVisible);
     };
-  }, [pendingCount]);
+  }, []);
 
-  return null;
+  if (!available) return null;
+  return (
+    <aside className="terminal-update" aria-label="Обновление терминала">
+      <span role="status">Доступна новая версия. Завершите текущую операцию перед обновлением.</span>
+      <button type="button" disabled={pendingCount > 0} onClick={() => {
+        if (window.confirm("Обновить терминал сейчас? Незавершённый ввод в формах будет сброшен.")) {
+          window.location.reload();
+        }
+      }}>
+        {pendingCount > 0 ? "Сначала дождитесь записи операций" : "Обновить"}
+      </button>
+    </aside>
+  );
 }
 
 function Clock() {
@@ -210,11 +223,14 @@ function Shell({ children }: { children: React.ReactNode }) {
 }
 
 function Boot() {
+  const { connectionRequired } = useSession();
   return (
     <div className="flex min-h-dvh items-center justify-center bg-background">
       <div className="flex items-center gap-3 text-muted-foreground">
         <span className="pulse-dot inline-block h-2.5 w-2.5 bg-primary" aria-hidden />
-        <span className="text-sm">Загрузка терминала…</span>
+        <span role="status" className="max-w-xs text-sm">{connectionRequired
+          ? "Нет связи для проверки сеанса. Операции останутся на посту. Терминал продолжит работу после подключения."
+          : "Загрузка терминала…"}</span>
       </div>
     </div>
   );
@@ -255,7 +271,7 @@ function ChangePinRoute() {
 export default function App() {
   return (
     <SessionProvider>
-      <AutoUpdate />
+      <UpdateNotice />
       <Routes>
         <Route path="/login" element={<LoginGate />} />
         <Route path="/change-pin" element={<ChangePinRoute />} />
