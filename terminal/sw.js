@@ -1,5 +1,5 @@
 const CACHE = "sklad-pages-terminal-warehouse-pages-20261128.2";
-const STATIC_FILES = ["index.html","depot-dusk.webp","manifest.webmanifest","icon-192.png","assets/index-BUxWjkKd.css","assets/react-DTyK3yHL.js","assets/query-Umwg5Eql.js","assets/index-BoIjvwTw.js"];
+const STATIC_FILES = ["index.html","depot-dusk.webp","manifest.webmanifest","icon-192.png","assets/index-DHXDpJMn.css","assets/react-DTyK3yHL.js","assets/query-Umwg5Eql.js","assets/index-BLibWwqM.js"];
 const scope = new URL(self.registration.scope);
 const shell = new URL("index.html", scope).href;
 

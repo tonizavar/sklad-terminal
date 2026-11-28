@@ -121,6 +121,11 @@ test('приёмка на первом экране телефона, оба п�
   await expect(issue).toHaveValue('123456');
   await expect(page.locator('.fleet-mobile-detail').filter({ hasText: 'QA-HOLDER-0' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  expect(await page.getByRole('columnheader', { name: 'Статус' }).evaluate((cell) => {
+    const text = document.createRange();
+    text.selectNodeContents(cell);
+    return text.getBoundingClientRect().right <= cell.getBoundingClientRect().right;
+  })).toBe(true);
   await page.keyboard.press('F2');
   await expect(issue).toBeFocused();
   await page.keyboard.press('F8');
