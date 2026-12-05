@@ -19,6 +19,7 @@ export default function People() {
   const [displayName, setDisplayName] = useState("");
   const [pin, setPin] = useState("");
   const [pinTarget, setPinTarget] = useState<string | null>(null);
+  const [temporaryPin, setTemporaryPin] = useState("");
 
   async function submitCreate(e: FormEvent) {
     e.preventDefault();
@@ -41,11 +42,12 @@ export default function People() {
     e.preventDefault();
     if (!pinTarget) return;
     try {
-      await resetPin.mutateAsync({ employeeId: pinTarget });
+      await resetPin.mutateAsync({ employeeId: pinTarget, temporaryPin });
+      setTemporaryPin("");
       toast.success(`PIN для ${pinTarget} сброшен. Сотрудник задаст новый при входе.`);
       setPinTarget(null);
-    } catch {
-      toast.error("Не удалось сбросить PIN");
+    } catch (err) {
+      toast.error("Не удалось сбросить PIN", { description: err instanceof Error ? err.message : undefined });
     }
   }
 
@@ -118,7 +120,7 @@ export default function People() {
                   </td>
                   <td className="px-4 py-2.5 text-right">
                     <div className="flex justify-end gap-1">
-                      <Button variant="ghost" size="sm" onClick={() => setPinTarget(o.employeeId)} className="h-9">
+                      <Button variant="ghost" size="sm" onClick={() => { setTemporaryPin(""); setPinTarget(o.employeeId); }} className="h-9">
                         Сбросить PIN
                       </Button>
                       {o.role !== "owner" && (
@@ -146,11 +148,15 @@ export default function People() {
           <form onSubmit={submitReset} className="border border-[hsl(var(--st-issued)/0.5)] bg-card p-4">
             <h3 className="micro-label mb-2">Сброс PIN для {pinTarget}</h3>
             <p className="mb-3 text-sm text-muted-foreground">
-              Старый PIN перестанет действовать, текущие сессии закроются. Сотрудник при входе придумает новый сам.
+              Задайте временный PIN и передайте его сотруднику лично. Старый PIN и сессии больше не действуют.
             </p>
+            <Label htmlFor="temporaryPin">Временный PIN (6–12 цифр)</Label>
+            <Input id="temporaryPin" type="password" inputMode="numeric" autoComplete="new-password"
+              value={temporaryPin} onChange={(e) => setTemporaryPin(e.target.value.replace(/\D/g, "").slice(0, 12))}
+              required minLength={6} maxLength={12} className="mb-3" />
             <div className="flex gap-2">
               <Button type="submit" disabled={resetPin.isPending} className="h-11">Сбросить</Button>
-              <Button type="button" variant="ghost" onClick={() => setPinTarget(null)} className="h-11">Отмена</Button>
+              <Button type="button" variant="ghost" onClick={() => { setTemporaryPin(""); setPinTarget(null); }} className="h-11">Отмена</Button>
             </div>
           </form>
         )}

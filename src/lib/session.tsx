@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { trpc } from "@/providers/trpc";
+import { LAN_MODE, trpc } from "@/providers/trpc";
 import { OperationQueueProvider } from "@/lib/operationQueue";
 import type { SessionProfile } from "@contracts/types";
 
@@ -41,8 +41,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     retry: false,
     refetchOnWindowFocus: true,
     refetchOnReconnect: "always",
-    refetchOnMount: false,
-    staleTime: 5 * 60 * 1000,
+    refetchOnMount: "always",
+    staleTime: 0,
     enabled: online && !!localStorage.getItem(TOKEN_KEY),
     refetchInterval: (query) => !profile && query.state.status === "error" ? 5000 : false,
   });
@@ -81,20 +81,25 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (sessionQuery.error.data?.httpStatus === 401) {
         localStorage.removeItem(TOKEN_KEY);
         setProfile(null);
+        void cache.cancelQueries();
+        cache.removeQueries();
       }
       setLoading(false);
     }
-  }, [sessionQuery.isSuccess, sessionQuery.isError, sessionQuery.error, sessionQuery.data]);
+  }, [sessionQuery.isSuccess, sessionQuery.isError, sessionQuery.error, sessionQuery.data, cache]);
 
   const setAuth = useCallback((token: string, next: SessionProfile, serverTime?: string) => {
-    localStorage.setItem(TOKEN_KEY, token);
+    localStorage.setItem(TOKEN_KEY, LAN_MODE ? next.sessionId : token);
     if (serverTime) {
       const offset = new Date(serverTime).getTime() - Date.now();
       offsetRef.current = offset;
       setClockOffset(offset);
     }
     setProfile(next);
-  }, []);
+    cache.setQueryData([["auth", "session"], { type: "query" }], {
+      profile: next, serverTime: serverTime ?? new Date(Date.now() + offsetRef.current).toISOString(),
+    });
+  }, [cache]);
 
   const clearSession = useCallback(() => {
     localStorage.removeItem(TOKEN_KEY);

@@ -4,8 +4,8 @@ import { TRPCError } from "@trpc/server";
 import { createRouter } from "../middleware";
 import { ownerProcedure } from "../session";
 import { getDb } from "../queries/connection";
-import { auditEvents, operators, operatorSessions, terminals } from "../../db/schema";
-import { hashPin } from "../security";
+import { auditEvents, loginAttempts, operators, operatorSessions, terminals } from "../../db/schema";
+import { hashPin, verifyPin } from "../security";
 import { EMPLOYEE_ID_PATTERN, PIN_PATTERN } from "../../contracts/types";
 
 const idInput = z.string().trim().toUpperCase().regex(EMPLOYEE_ID_PATTERN, "INVALID_EMPLOYEE_ID");
@@ -37,6 +37,7 @@ export const operatorsRouter = createRouter({
         displayName: input.displayName,
         pinHash: hashPin(input.pin),
         role: "operator",
+        pinChangeRequired: true,
       });
       await db.insert(auditEvents).values({
         operatorEmployeeId: ctx.session.employeeId,
@@ -50,18 +51,23 @@ export const operatorsRouter = createRouter({
 
   /** Сброс PIN владельцем: пароль сбрасывается, сотрудник задаёт новый при входе. */
   resetPin: ownerProcedure
-    .input(z.object({ employeeId: idInput }))
-    .mutation(async ({ input, ctx }) => {
-      const db = getDb();
+    .input(z.object({ employeeId: idInput, temporaryPin: pinInput }))
+    .mutation(async ({ input, ctx }) => getDb().transaction(async (db) => {
+      const [target] = await db.select().from(operators).where(eq(operators.employeeId, input.employeeId)).for("update");
+      if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "OPERATOR_NOT_FOUND" });
+      if (verifyPin(input.temporaryPin, target.pinHash)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Временный PIN должен отличаться от предыдущего." });
+      }
       const updated = await db
         .update(operators)
-        .set({ pinChangeRequired: true })
+        .set({ pinHash: hashPin(input.temporaryPin), pinChangeRequired: true })
         .where(eq(operators.employeeId, input.employeeId));
       if (updated.rowCount === 0) throw new TRPCError({ code: "NOT_FOUND", message: "OPERATOR_NOT_FOUND" });
       await db
         .update(operatorSessions)
         .set({ revokedAt: new Date() })
         .where(eq(operatorSessions.employeeId, input.employeeId));
+      await db.delete(loginAttempts).where(eq(loginAttempts.employeeId, input.employeeId));
       await db.insert(auditEvents).values({
         operatorEmployeeId: ctx.session.employeeId,
         operatorSessionId: ctx.session.sessionId,
@@ -70,15 +76,14 @@ export const operatorsRouter = createRouter({
         details: { employeeId: input.employeeId },
       });
       return { status: "ok" as const };
-    }),
+    })),
 
   setActive: ownerProcedure
     .input(z.object({ employeeId: idInput, active: z.boolean() }))
-    .mutation(async ({ input, ctx }) => {
+    .mutation(async ({ input, ctx }) => getDb().transaction(async (db) => {
       if (input.employeeId === ctx.session.employeeId) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "CANNOT_DISABLE_CURRENT_OWNER" });
       }
-      const db = getDb();
       const updated = await db
         .update(operators)
         .set({ active: input.active })
@@ -98,7 +103,7 @@ export const operatorsRouter = createRouter({
         details: { employeeId: input.employeeId },
       });
       return { status: "ok" as const };
-    }),
+    })),
 
   /** Последние посты с признаком жизни. */
   terminals: ownerProcedure.query(async () => {

@@ -5,6 +5,7 @@ import superjson from "superjson";
 import type { AppRouter } from "../../server/router";
 import type { ReactNode } from "react";
 
+export const LAN_MODE = import.meta.env.VITE_TERMINAL_LAN === "1";
 export const trpc = createTRPCReact<AppRouter>();
 
 const queryClient = new QueryClient({
@@ -22,6 +23,7 @@ const connection = {
   url: `${import.meta.env.VITE_API_ORIGIN ?? ""}/api/trpc`,
   transformer: superjson,
   headers() {
+    if (LAN_MODE) return {};
     const token = localStorage.getItem("sklad.session");
     return token ? { "x-operator-session": token } : {};
   },
@@ -34,7 +36,7 @@ const connection = {
     const timeout = window.setTimeout(cancel, 15000);
     return globalThis.fetch(input, {
       ...(init ?? {}),
-      credentials: "omit",
+      credentials: LAN_MODE ? "same-origin" : "omit",
       signal: controller.signal,
     }).finally(() => {
       window.clearTimeout(timeout);

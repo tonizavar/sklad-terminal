@@ -47,3 +47,7 @@ coverage/
 __pycache__/
 
 /supabase/functions/warehouse-terminal/server.mjs
+
+.env.lan
+.env.lan.*
+!.env.lan.example

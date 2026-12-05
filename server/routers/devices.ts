@@ -62,16 +62,17 @@ function classifyAction(before: DeviceState | null, after: DeviceState | null): 
 export const devicesRouter = createRouter({
   /** Полный снимок или дельта по курсору ревизии (включая списанные). */
   pull: operatorProcedure.input(z.object({ after: z.number().int().min(0).default(0) })).query(async ({ input }) => {
-    const db = getDb();
-    const [counter] = await db.select({ value: counters.value }).from(counters).where(eq(counters.id, "device_revision"));
-    const cursor = counter?.value ?? 0;
-    const after = input.after > cursor ? 0 : input.after;
-    const rows = await db.select().from(devices).where(after === 0 ? undefined : gt(devices.revision, after)).orderBy(asc(devices.serial));
-    return {
-      cursor,
-      full: after === 0,
-      devices: rows.map((r) => ({ ...toState(r), revision: r.revision })),
-    };
+    return getDb().transaction(async (db) => {
+      const [counter] = await db.select({ value: counters.value }).from(counters).where(eq(counters.id, "device_revision"));
+      const cursor = counter?.value ?? 0;
+      const after = input.after > cursor ? 0 : input.after;
+      const rows = await db.select().from(devices).where(after === 0 ? undefined : gt(devices.revision, after)).orderBy(asc(devices.serial));
+      return {
+        cursor,
+        full: after === 0,
+        devices: rows.map((r) => ({ ...toState(r), revision: r.revision })),
+      };
+    }, { isolationLevel: "repeatable read", accessMode: "read only" });
   }),
 
   /** История устройства. */
@@ -109,6 +110,10 @@ export const devicesRouter = createRouter({
         throw new TRPCError({ code: "BAD_REQUEST", message: "Terminal does not match session" });
       }
       const serials = input.changes.map((c) => c.serial);
+      if (input.changes.some((c) => (c.before && c.before.serial !== c.serial) ||
+          (c.after && c.after.serial !== c.serial))) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Серийный номер не совпадает с записью устройства." });
+      }
       if (new Set(serials).size !== serials.length) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Duplicate serial" });
       }
@@ -261,7 +266,13 @@ export const devicesRouter = createRouter({
             const row = currentRows.get(c.serial);
             const realBefore = row ? toState(row) : null;
             const desired = c.after
-              ? { ...c.after, model: realBefore ? c.after.model : scannerModelForSerial(c.serial)! }
+              ? {
+                  ...c.after, serial: c.serial,
+                  model: realBefore
+                    ? ctx.session.role === "owner" ? c.after.model : realBefore.model
+                    : scannerModelForSerial(c.serial)!,
+                  defect: realBefore && ctx.session.role !== "owner" ? realBefore.defect : c.after.defect,
+                }
               : null;
             const version = `${input.id}:${c.serial}`;
             const revision = firstRevision + index;

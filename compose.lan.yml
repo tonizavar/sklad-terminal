@@ -1,0 +1,18 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: sklad_terminal_lan
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set a unique PostgreSQL admin password}
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - sklad_lan_pg:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "sklad_terminal_lan"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+volumes:
+  sklad_lan_pg:

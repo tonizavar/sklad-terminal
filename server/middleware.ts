@@ -5,6 +5,7 @@ import { log } from "./lib/logger";
 
 const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
+  isDev: false,
   // G9: a procedure that throws never reaches app.onError — the tRPC fetch
   // adapter catches it and returns its own 500 JSON, so the Hono error handler
   // is bypassed entirely. That left the most common real failure (a mutation
@@ -22,7 +23,7 @@ const t = initTRPC.context<TrpcContext>().create({
         stack: error.stack,
       });
     }
-    return shape;
+    return error.code === "INTERNAL_SERVER_ERROR" ? { ...shape, message: "Internal Server Error" } : shape;
   },
 });
 

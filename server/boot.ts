@@ -60,14 +60,21 @@ app.use("*", async (c, next) => {
 // rebuild throw `TypeError: Cannot read private member #state ...`, so every
 // bodyless request (DELETE/PATCH on the app's own REST routes) 500s at dispatch.
 // /api/log keeps its own 64KB caps in lib/clientlog.ts, so it needs no middleware.
-app.use("/api/*", cors({
+if (process.env.TERMINAL_LAN !== "1") app.use("/api/*", cors({
   origin: process.env.ALLOWED_ORIGIN ?? "https://tonizavar.github.io",
   allowHeaders: ["content-type", "x-operator-session"],
   allowMethods: ["GET", "POST", "OPTIONS"],
   maxAge: 3600,
 }));
-app.use("/api/trpc/*", bodyLimit({ maxSize: 50 * 1024 * 1024 }));
+app.use("/api/trpc/*", bodyLimit({ maxSize: process.env.TERMINAL_LAN === "1" ? 4 * 1024 * 1024 : 50 * 1024 * 1024 }));
 app.use("/api/trpc/*", async (c) => {
+  if (process.env.TERMINAL_LAN === "1") {
+    const origin = c.req.header("origin");
+    if ((origin && origin !== process.env.TERMINAL_ORIGIN) ||
+        (c.req.method === "POST" && origin !== process.env.TERMINAL_ORIGIN)) {
+      return c.json({ error: "Origin not allowed" }, 403);
+    }
+  }
   return withDatabase(() => fetchRequestHandler({
     endpoint: "/api/trpc",
     req: c.req.raw,
@@ -79,7 +86,7 @@ app.use("/api/trpc/*", async (c) => {
 // /api/* 404 catch-all below. bodyLimit guards it too: lib/clientlog.ts caps the
 // body itself, but only AFTER Hono has read it into memory, and this route sits
 // on the public preview URL — the cap has to bite before the read.
-app.post(
+if (process.env.TERMINAL_LAN !== "1") app.post(
   "/api/log",
   bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.body(null, 413) }),
   handleClientLog,

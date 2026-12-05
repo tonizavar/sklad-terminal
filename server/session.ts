@@ -1,3 +1,4 @@
+import { parse, serialize } from "hono/utils/cookie";
 import { TRPCError } from "@trpc/server";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { publicQuery } from "./middleware";
@@ -8,9 +9,19 @@ import type { SessionProfile } from "../contracts/types";
 
 export type ResolvedSession = SessionProfile & { token: string };
 
-/** Читает заголовок x-operator-session и возвращает действующий профиль. */
+const LAN_COOKIE = "__Host-sklad_session";
+
+export function setLanSessionCookie(headers: Headers, token: string, maxAge: number) {
+  headers.append("Set-Cookie", serialize(LAN_COOKIE, token, {
+    httpOnly: true, secure: true, sameSite: "Strict", path: "/", maxAge,
+  }));
+}
+
+/** В локальном режиме браузер предъявляет защищённую cookie. */
 export async function resolveSession(req: Request): Promise<ResolvedSession | null> {
-  const token = req.headers.get("x-operator-session");
+  const token = process.env.TERMINAL_LAN === "1"
+    ? parse(req.headers.get("cookie") ?? "", LAN_COOKIE)[LAN_COOKIE]
+    : req.headers.get("x-operator-session");
   if (!token || !/^[0-9a-f]{64}$/.test(token)) return null;
   const db = getDb();
   const rows = await db

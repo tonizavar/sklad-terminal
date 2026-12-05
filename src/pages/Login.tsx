@@ -31,7 +31,7 @@ export default function Login() {
         setMessage("Неверный ID или PIN.");
         return;
       }
-      setAuth(res.token, res.profile, res.serverTime);
+      setAuth(res.token ?? "", res.profile, res.serverTime);
       navigate("/", { replace: true });
     } catch {
       setMessage("Нет связи с сервером. Проверьте сеть.");

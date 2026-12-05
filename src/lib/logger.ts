@@ -113,6 +113,7 @@ function flush(): void {
 }
 
 function send(chunk: Array<{ level: Level; msg: string; ctx?: Record<string, unknown> }>): void {
+  if (import.meta.env.VITE_TERMINAL_LAN === "1") return;
   try {
     // sendBeacon survives page unload (the common case for a crash); fall back
     // to fetch where it is unavailable.

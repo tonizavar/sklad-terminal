@@ -12,10 +12,10 @@ function connect(client: PoolClient) {
 }
 
 export async function withDatabase<T>(handle: () => Promise<T>): Promise<T> {
-  const connectionString = process.env.SUPABASE_DB_URL ?? process.env.DATABASE_URL;
+  const connectionString = process.env.TERMINAL_LAN === "1" ? process.env.DATABASE_URL : process.env.SUPABASE_DB_URL ?? process.env.DATABASE_URL;
   if (!connectionString) throw new Error("Database connection is not configured");
   if (!pool) {
-    pool = new Pool({ connectionString, max: 2, idleTimeoutMillis: 10000, connectionTimeoutMillis: 5000 });
+    pool = new Pool({ connectionString, max: process.env.TERMINAL_LAN === "1" ? 8 : 2, idleTimeoutMillis: 10000, connectionTimeoutMillis: 5000 });
     pool.on("error", (error) => log.warn("Idle PostgreSQL connection closed", { code: (error as NodeJS.ErrnoException).code }));
   }
   const client = await pool.connect();
