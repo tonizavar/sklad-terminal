@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { trpc } from "@/providers/trpc";
 import { getTerminalId, useSession } from "@/lib/session";
 import { fromRussianKeyboardLayout } from "@/lib/terminal";
@@ -95,6 +95,8 @@ export default function Login() {
             <ArrowRight size={18} aria-hidden />
           </Button>
         </form>
+        <Link to="/register" className="mt-4 inline-block text-sm underline">Регистрация</Link>
+        <p className="mt-2 text-sm text-muted-foreground">Забыли PIN? Администратор выдаст временный код.</p>
         <p className="mt-6 text-xs text-muted-foreground">
           Сессия действует 12 часов. Пост: <span className="font-mono">{getTerminalId().slice(0, 13)}…</span>
         </p>

@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import { z } from "zod";
 import { asc, desc, eq } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
@@ -51,16 +52,18 @@ export const operatorsRouter = createRouter({
 
   /** Сброс PIN владельцем: пароль сбрасывается, сотрудник задаёт новый при входе. */
   resetPin: ownerProcedure
-    .input(z.object({ employeeId: idInput, temporaryPin: pinInput }))
+    .input(z.object({ employeeId: idInput, temporaryPin: pinInput.optional() }))
     .mutation(async ({ input, ctx }) => getDb().transaction(async (db) => {
       const [target] = await db.select().from(operators).where(eq(operators.employeeId, input.employeeId)).for("update");
       if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "OPERATOR_NOT_FOUND" });
-      if (verifyPin(input.temporaryPin, target.pinHash)) {
+      if (target.role === "owner") throw new TRPCError({ code: "FORBIDDEN", message: "Здесь можно сбросить PIN сотрудников, но не владельца." });
+      const temporaryPin = input.temporaryPin ?? String(randomInt(0, 1_000_000_000_000)).padStart(12, "0");
+      if (verifyPin(temporaryPin, target.pinHash)) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Временный PIN должен отличаться от предыдущего." });
       }
       const updated = await db
         .update(operators)
-        .set({ pinHash: hashPin(input.temporaryPin), pinChangeRequired: true })
+        .set({ pinHash: hashPin(temporaryPin), pinChangeRequired: true })
         .where(eq(operators.employeeId, input.employeeId));
       if (updated.rowCount === 0) throw new TRPCError({ code: "NOT_FOUND", message: "OPERATOR_NOT_FOUND" });
       await db
@@ -75,7 +78,7 @@ export const operatorsRouter = createRouter({
         action: "operator_reset_pin",
         details: { employeeId: input.employeeId },
       });
-      return { status: "ok" as const };
+      return { status: "ok" as const, temporaryPin };
     })),
 
   setActive: ownerProcedure

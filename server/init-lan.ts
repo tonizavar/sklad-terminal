@@ -32,6 +32,7 @@ try {
   await client.query("GRANT CONNECT ON DATABASE sklad_terminal_lan TO sklad_terminal_login");
   await client.query("REVOKE ALL ON SCHEMA public FROM PUBLIC");
   await client.query(readFileSync("drizzle/postgres/0000_exotic_earthquake.sql", "utf8"));
+  await client.query(readFileSync("drizzle/postgres/registration_requests.sql", "utf8"));
   await client.query("REVOKE ALL ON SCHEMA sklad_terminal FROM PUBLIC");
   await client.query("GRANT USAGE ON SCHEMA sklad_terminal TO sklad_terminal_app");
   await client.query("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA sklad_terminal TO sklad_terminal_app");

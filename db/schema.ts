@@ -170,3 +170,10 @@ export const terminals = warehouse.table("terminals", {
 export const revisionGuard = warehouse.table("revision_guard", {
   valid: integer("valid").notNull(),
 }, (t) => [check("revision_guard_valid", sql`${t.valid} = 1`)]);
+
+export const registrationRequests = warehouse.table("registration_requests", {
+  employeeId: text("employee_id").primaryKey(),
+  displayName: text("display_name").notNull(),
+  pinHash: text("pin_hash").notNull(),
+  createdAt: epochMilliseconds("created_at").notNull().default(databaseTime),
+});

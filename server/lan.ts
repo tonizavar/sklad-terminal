@@ -58,7 +58,7 @@ app.get("/assets/*", serveStatic({ root: "./dist/public" }));
 for (const name of ["sw.js", "build-id.txt", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "depot-dusk.webp"]) {
   app.get("/" + name, serveStatic({ path: "./dist/public/" + name }));
 }
-for (const path of ["/", "/index.html", "/login", "/equipment", "/people", "/change-pin", "/audit", "/reports", "/debts", "/backups"]) {
+for (const path of ["/", "/index.html", "/login", "/register", "/equipment", "/people", "/change-pin", "/audit", "/reports", "/debts", "/backups"]) {
   app.get(path, serveStatic({ path: "./dist/public/index.html" }));
 }
 

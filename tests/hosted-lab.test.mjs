@@ -13,7 +13,7 @@ async function request(proc, data, { cookie, get = false } = {}) {
   const headers = { origin };
   if (cookie) headers["x-operator-session"] = cookie;
   if (!get) headers["content-type"] = "application/json";
-  const url = new URL("/functions/v1/warehouse-terminal-v2/api/trpc/" + proc, "https://localhost:3338");
+  const url = new URL("/functions/v1/warehouse-terminal-v3/api/trpc/" + proc, "https://localhost:3338");
   if (get && data !== undefined) url.searchParams.set("input", JSON.stringify({ json: data }));
   const r = await fetch(url, { method: get ? "GET" : "POST", headers, body: get ? undefined : JSON.stringify({ json: data }) });
   const result = await r.json();
@@ -41,7 +41,7 @@ test("Hosted edge: owner invitation, shared PostgreSQL, idempotent replay, reset
   const site = await fetch(origin + "/sklad-terminal/terminal/");
   assert.equal(site.status, 200);
   assert.match(await site.text(), /Content-Security-Policy/);
-  const api = "https://localhost:3338/functions/v1/warehouse-terminal-v2/api";
+  const api = "https://localhost:3338/functions/v1/warehouse-terminal-v3/api";
   const version = await fetch(api + "/version", {headers: {origin}});
   assert.equal(version.status, 200);
   assert.equal(version.headers.get("access-control-allow-origin"), origin);
@@ -88,4 +88,31 @@ test("Hosted edge: owner invitation, shared PostgreSQL, idempotent replay, reset
   await rpc("operators.setActive",{employeeId:name,active:false},{cookie:a.header});
   assert.equal((await request("auth.session",undefined,{get:true,cookie:afterReset.header})).status,401);
   assert.equal((await login(name,"61438975",postB)).data.status,"invalid");
+});
+
+test("employees register themselves; only an owner admits them and can reset the PIN", async () => {
+  const name = "LABREG01";
+  const pin = "39456173";
+  const a = await login(ownerId, "85312466", postA);
+  const submit = await rpc("registration.submit", { employeeId:name, displayName:"Учебный сотрудник",pin });
+  assert.equal(submit.data.status,"received");
+  assert.equal((await login(name,pin,postB)).data.status,"invalid");
+  assert.equal((await request("registration.pending",undefined,{get:true})).status,401);
+  const pending = await rpc("registration.pending",undefined,{get:true,cookie:a.header});
+  assert.equal(pending.data[0].employeeId,name);
+  assert.equal(pending.data[0].pinHash,undefined);
+  await rpc("registration.review",{employeeId:name,approve:true},{cookie:a.header});
+  const employee=await login(name,pin,postB);
+  assert.equal(employee.data.profile.role,"operator");
+  assert.equal(employee.data.profile.mustChangePin,false);
+  assert.equal((await request("registration.pending",undefined,{get:true,cookie:employee.header})).status,403);
+  const reset=await rpc("operators.resetPin",{employeeId:name},{cookie:a.header});
+  assert.match(reset.data.temporaryPin,/^[0-9]{12}$/);
+  assert.equal((await request("auth.session",undefined,{get:true,cookie:employee.header})).status,401);
+  assert.equal((await login(name,pin,postB)).data.status,"invalid");
+  const temporary=await login(name,reset.data.temporaryPin,postB);
+  assert.equal(temporary.data.profile.mustChangePin,true);
+  await rpc("auth.changePin",{newPin:"14627893"},{cookie:temporary.header});
+  assert.equal((await login(name,reset.data.temporaryPin,postB)).data.status,"invalid");
+  assert.equal((await login(name,"14627893",postB)).data.profile.mustChangePin,false);
 });

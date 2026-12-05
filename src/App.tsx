@@ -5,6 +5,7 @@ import { SessionProvider, useSession } from "@/lib/session";
 import { useOperationQueue } from "@/lib/operationQueue";
 import { trpc } from "@/providers/trpc";
 import Login from "@/pages/Login";
+import Register from "@/pages/Register";
 import Terminal from "@/pages/Terminal";
 import Reports from "@/pages/Reports";
 import Debts from "@/pages/Debts";
@@ -253,11 +254,11 @@ function OwnerGuard({ children }: { children: React.ReactNode }) {
   return <Shell>{children}</Shell>;
 }
 
-function LoginGate() {
+function LoginGate({ register = false }: { register?: boolean }) {
   const { profile, loading } = useSession();
   if (loading) return <Boot />;
   if (profile) return <Navigate to="/" replace />;
-  return <Login />;
+  return register ? <Register /> : <Login />;
 }
 
 function ChangePinRoute() {
@@ -274,6 +275,7 @@ export default function App() {
       <UpdateNotice />
       <Routes>
         <Route path="/login" element={<LoginGate />} />
+        <Route path="/register" element={<LoginGate register />} />
         <Route path="/change-pin" element={<ChangePinRoute />} />
         <Route path="/" element={<Guard><Terminal /></Guard>} />
         <Route path="/debts" element={<Guard><Debts /></Guard>} />

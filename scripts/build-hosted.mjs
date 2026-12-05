@@ -4,7 +4,7 @@ import { build } from "vite";
 
 const endpoint = new URL(process.env.HOSTED_API_ENDPOINT ?? "");
 if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.search || endpoint.hash ||
-  !/^\/functions\/v1\/warehouse-terminal(?:-v2)?$/.test(endpoint.pathname)) {
+  !/^\/functions\/v1\/warehouse-terminal(?:-v[0-9]+)?$/.test(endpoint.pathname)) {
   throw new Error("Set HOSTED_API_ENDPOINT to the terminal HTTPS edge function URL.");
 }
 const buildId = process.env.APP_BUILD_ID ?? `hosted-${randomUUID()}`;

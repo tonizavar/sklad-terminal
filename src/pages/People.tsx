@@ -9,6 +9,8 @@ import { Label } from "@/components/ui/label";
 export default function People() {
   const utils = trpc.useUtils();
   const list = trpc.operators.list.useQuery();
+  const requests = trpc.registration.pending.useQuery(undefined, { refetchInterval: 15000 });
+  const review = trpc.registration.review.useMutation();
   const terminals = trpc.operators.terminals.useQuery();
   const create = trpc.operators.create.useMutation();
   const resetPin = trpc.operators.resetPin.useMutation();
@@ -19,7 +21,7 @@ export default function People() {
   const [displayName, setDisplayName] = useState("");
   const [pin, setPin] = useState("");
   const [pinTarget, setPinTarget] = useState<string | null>(null);
-  const [temporaryPin, setTemporaryPin] = useState("");
+  const [resetCode, setResetCode] = useState<{ employeeId: string; code: string } | null>(null);
 
   async function submitCreate(e: FormEvent) {
     e.preventDefault();
@@ -42,18 +44,43 @@ export default function People() {
     e.preventDefault();
     if (!pinTarget) return;
     try {
-      await resetPin.mutateAsync({ employeeId: pinTarget, temporaryPin });
-      setTemporaryPin("");
-      toast.success(`PIN для ${pinTarget} сброшен. Сотрудник задаст новый при входе.`);
+      const result = await resetPin.mutateAsync({ employeeId: pinTarget });
+      setResetCode({ employeeId: pinTarget, code: result.temporaryPin });
       setPinTarget(null);
+      resetPin.reset();
     } catch (err) {
       toast.error("Не удалось сбросить PIN", { description: err instanceof Error ? err.message : undefined });
+    }
+  }
+
+  async function reviewRequest(id: string, approve: boolean) {
+    if (approve && !window.confirm(`Вы сверили ID и личность сотрудника ${id}?`)) return;
+    try {
+      await review.mutateAsync({ employeeId: id, approve });
+      await Promise.all([utils.registration.pending.invalidate(), utils.operators.list.invalidate()]);
+      toast.success(approve ? "Доступ сотруднику открыт" : "Заявка отклонена");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Не удалось обработать заявку");
+      void utils.registration.pending.invalidate();
     }
   }
 
   return (
     <div className="grid min-w-0 gap-4 lg:grid-cols-2">
       <section className="min-w-0 space-y-4">
+        <div className="border border-border bg-card p-4">
+          <h2 className="micro-label mb-2">Заявки на регистрацию</h2>
+          <p className="text-sm text-muted-foreground">Сверяйте ID и личность перед допуском. Заявка доступна 48 часов.</p>
+          {requests.isError ? <p role="alert" className="mt-2 text-sm">Не удалось загрузить заявки.</p>
+            : requests.data?.length === 0 ? <p className="mt-2 text-sm">Новых заявок нет.</p> : null}
+          {requests.data?.map((row) => <div key={row.employeeId} className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+            <div className="min-w-0 break-words"><span className="font-medium">{row.displayName}</span> <code>{row.employeeId}</code></div>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" disabled={review.isPending} onClick={() => void reviewRequest(row.employeeId, true)}>Подтвердить</Button>
+              <Button type="button" variant="outline" disabled={review.isPending} onClick={() => void reviewRequest(row.employeeId, false)}>Отклонить</Button>
+            </div>
+          </div>)}
+        </div>
         <div className="border border-border bg-card p-4">
           <h2 className="micro-label mb-3">Новый сотрудник</h2>
           <form onSubmit={submitCreate} className="space-y-3">
@@ -120,9 +147,9 @@ export default function People() {
                   </td>
                   <td className="px-4 py-2.5 text-right">
                     <div className="flex justify-end gap-1">
-                      <Button variant="ghost" size="sm" onClick={() => { setTemporaryPin(""); setPinTarget(o.employeeId); }} className="h-9">
+                      {o.role !== "owner" && <Button variant="ghost" size="sm" onClick={() => { setResetCode(null); setPinTarget(o.employeeId); }} className="h-9">
                         Сбросить PIN
-                      </Button>
+                      </Button>}
                       {o.role !== "owner" && (
                         <Button
                           variant="ghost"
@@ -148,18 +175,20 @@ export default function People() {
           <form onSubmit={submitReset} className="border border-[hsl(var(--st-issued)/0.5)] bg-card p-4">
             <h3 className="micro-label mb-2">Сброс PIN для {pinTarget}</h3>
             <p className="mb-3 text-sm text-muted-foreground">
-              Задайте временный PIN и передайте его сотруднику лично. Старый PIN и сессии больше не действуют.
+              Старый PIN и действующие сеансы будут отозваны. Терминал покажет временный код для сотрудника.
             </p>
-            <Label htmlFor="temporaryPin">Временный PIN (6–12 цифр)</Label>
-            <Input id="temporaryPin" type="password" inputMode="numeric" autoComplete="new-password"
-              value={temporaryPin} onChange={(e) => setTemporaryPin(e.target.value.replace(/\D/g, "").slice(0, 12))}
-              required minLength={6} maxLength={12} className="mb-3" />
             <div className="flex gap-2">
               <Button type="submit" disabled={resetPin.isPending} className="h-11">Сбросить</Button>
-              <Button type="button" variant="ghost" onClick={() => { setTemporaryPin(""); setPinTarget(null); }} className="h-11">Отмена</Button>
+              <Button type="button" variant="ghost" onClick={() => setPinTarget(null)} className="h-11">Отмена</Button>
             </div>
           </form>
         )}
+        {resetCode && <div className="border border-border bg-card p-4">
+          <h3 className="micro-label mb-2">Временный код для {resetCode.employeeId}</h3>
+          <code className="block text-xl tracking-widest">{resetCode.code}</code>
+          <p className="my-2 text-sm text-muted-foreground">Передайте лично. Сотрудник войдёт с этим кодом и задаст новый PIN.</p>
+          <Button type="button" variant="outline" onClick={() => setResetCode(null)}>Скрыть код</Button>
+        </div>}
       </section>
 
       <section className="min-w-0 self-start overflow-x-auto border border-border">

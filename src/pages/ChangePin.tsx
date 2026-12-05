@@ -49,7 +49,7 @@ export default function ChangePin() {
           <div className="micro-label mb-2">Безопасность</div>
           <h1 className="text-2xl font-bold tracking-tight">Придумайте новый PIN</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Владелец сбросил ваш PIN. Задайте свой код — от 6 до 12 цифр.
+            Вы вошли с временным кодом. Задайте свой PIN — от 6 до 12 цифр.
           </p>
         </div>
         <form onSubmit={submit} className="space-y-4">
