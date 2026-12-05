@@ -10,7 +10,6 @@
 // console — logging must never break the app.
 type Level = "info" | "warn" | "error";
 
-const ENDPOINT = `${import.meta.env.VITE_API_ORIGIN ?? ""}/api/log`;
 // Coalesce bursts: errors during a render storm would otherwise fire one POST
 // each. Flush on a microtask so ordering is preserved.
 let queue: Array<{ level: Level; msg: string; ctx?: Record<string, unknown> }> =
@@ -112,28 +111,8 @@ function flush(): void {
   }
 }
 
-function send(chunk: Array<{ level: Level; msg: string; ctx?: Record<string, unknown> }>): void {
-  if (import.meta.env.VITE_TERMINAL_LAN === "1") return;
-  try {
-    // sendBeacon survives page unload (the common case for a crash); fall back
-    // to fetch where it is unavailable.
-    const body = JSON.stringify(chunk);
-    if (typeof navigator !== "undefined" && navigator.sendBeacon) {
-      navigator.sendBeacon(
-        ENDPOINT,
-        new Blob([body], { type: "application/json" })
-      );
-      return;
-    }
-    void fetch(ENDPOINT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body,
-      keepalive: true,
-    }).catch(() => {});
-  } catch {
-    // Never surface a logging failure to the app.
-  }
+function send(_chunk: Array<{ level: Level; msg: string; ctx?: Record<string, unknown> }>): void {
+  // Browser diagnostics stay on the workstation; never send them to a public sink.
 }
 
 function emit(level: Level, msg: string, ctx?: Record<string, unknown>): void {

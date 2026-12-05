@@ -6,7 +6,6 @@ import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { appRouter } from "./router";
 import { createContext } from "./context";
 import { log } from "./lib/logger";
-import { handleClientLog } from "./lib/clientlog";
 import { REQUEST_ID_HEADER, runWithRequestId } from "./lib/requestcontext";
 
 
@@ -23,14 +22,8 @@ const buildId = typeof __APP_BUILD_ID__ === "string" ? __APP_BUILD_ID__ : proces
 //   - G4 access log: one line per request with method/path/status/duration, so
 //     "who called what and how long did it take" is answerable. Until now only
 //     failures were logged at all, and success left no trace.
-// /api/log is skipped: it is the browser's log sink, and an access line per
-// POSTed batch would be self-amplifying noise in the very file it writes.
 app.use("*", async (c, next) => {
   const requestId = crypto.randomUUID();
-  if (c.req.path === "/api/log") {
-    await next();
-    return;
-  }
   const start = Date.now();
   await runWithRequestId(requestId, async () => {
     await next();
@@ -59,22 +52,24 @@ app.use("*", async (c, next) => {
 // { body, duplex: "half" })`; the dev server's Response/Request class makes that
 // rebuild throw `TypeError: Cannot read private member #state ...`, so every
 // bodyless request (DELETE/PATCH on the app's own REST routes) 500s at dispatch.
-// /api/log keeps its own 64KB caps in lib/clientlog.ts, so it needs no middleware.
 if (process.env.TERMINAL_LAN !== "1") app.use("/api/*", cors({
   origin: process.env.ALLOWED_ORIGIN ?? "https://tonizavar.github.io",
   allowHeaders: ["content-type", "x-operator-session"],
   allowMethods: ["GET", "POST", "OPTIONS"],
   maxAge: 3600,
 }));
-app.use("/api/trpc/*", bodyLimit({ maxSize: process.env.TERMINAL_LAN === "1" ? 4 * 1024 * 1024 : 50 * 1024 * 1024 }));
-app.use("/api/trpc/*", async (c) => {
-  if (process.env.TERMINAL_LAN === "1") {
-    const origin = c.req.header("origin");
-    if ((origin && origin !== process.env.TERMINAL_ORIGIN) ||
-        (c.req.method === "POST" && origin !== process.env.TERMINAL_ORIGIN)) {
-      return c.json({ error: "Origin not allowed" }, 403);
-    }
+app.use("/api/trpc/*", async (c, next) => {
+  const origin = c.req.header("origin");
+  const isLan = process.env.TERMINAL_LAN === "1";
+  const allowed = isLan ? process.env.TERMINAL_ORIGIN : process.env.ALLOWED_ORIGIN ?? "https://tonizavar.github.io";
+  if ((origin && origin !== allowed) || (isLan && c.req.method === "POST" && origin !== allowed)) {
+    return c.json({ error: "Origin not allowed" }, 403);
   }
+  await next();
+  c.res.headers.set("Cache-Control", "no-store");
+});
+app.use("/api/trpc/*", bodyLimit({ maxSize: 8 * 1024 * 1024 }));
+app.use("/api/trpc/*", async (c) => {
   return withDatabase(() => fetchRequestHandler({
     endpoint: "/api/trpc",
     req: c.req.raw,
@@ -82,15 +77,6 @@ app.use("/api/trpc/*", async (c) => {
     createContext,
   }));
 });
-// Browser-side log sink (see lib/clientlog.ts). Must be registered before the
-// /api/* 404 catch-all below. bodyLimit guards it too: lib/clientlog.ts caps the
-// body itself, but only AFTER Hono has read it into memory, and this route sits
-// on the public preview URL — the cap has to bite before the read.
-if (process.env.TERMINAL_LAN !== "1") app.post(
-  "/api/log",
-  bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.body(null, 413) }),
-  handleClientLog,
-);
 // Открытые терминалы сверяют сборку и сами перезагружаются после публикации.
 app.get("/api/version", (c) => {
   c.header("Cache-Control", "no-store, max-age=0");

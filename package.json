@@ -16,7 +16,8 @@
     "build:lan": "node scripts/build-lan.mjs",
     "start:lan": "node --env-file-if-exists=.env.lan dist/server/lan.mjs",
     "init:lan": "node --env-file-if-exists=.env.lan dist/server/init-lan.mjs",
-    "test:lan": "node --test tests/lan-http.test.mjs"
+    "test:lan": "node --test tests/lan-http.test.mjs",
+    "build:hosted": "node scripts/build-hosted.mjs"
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "2.0.78",

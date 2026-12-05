@@ -15,6 +15,20 @@ export default defineConfig({
   },
   plugins: [
     {
+      name: "hosted-terminal-csp",
+      transformIndexHtml() {
+        const api = process.env.TERMINAL_HOSTED_CSP_API_ORIGIN;
+        if (!api) return [];
+        const origin = new URL(api);
+        if (origin.protocol !== "https:" || origin.origin !== api) throw new Error("Invalid hosted API origin");
+        return [
+          { tag: "meta", attrs: { "http-equiv": "Content-Security-Policy", content:
+            `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${origin.origin}; font-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'` }, injectTo: "head-prepend" },
+          { tag: "meta", attrs: { name: "referrer", content: "no-referrer" }, injectTo: "head-prepend" },
+        ];
+      },
+    },
+    {
       name: "app-build-id",
       generateBundle(_options, bundle) {
         this.emitFile({ type: "asset", fileName: "build-id.txt", source: buildId });

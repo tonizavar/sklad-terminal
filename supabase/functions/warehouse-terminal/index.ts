@@ -3,6 +3,6 @@ import app from "./server.mjs";
 
 Deno.serve((request) => {
   const url = new URL(request.url);
-  url.pathname = url.pathname.replace(/^\/(?:functions\/v1\/)?warehouse-terminal(?=\/|$)/, "") || "/";
+  url.pathname = url.pathname.replace(/^\/(?:functions\/v1\/)?warehouse-terminal(?:-v2)?(?=\/|$)/, "") || "/";
   return app.fetch(new Request(url, request));
 });
