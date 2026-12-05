@@ -135,7 +135,8 @@ test('приёмка на первом экране телефона, оба п�
 test('быстрый приём двух сканов и повтор не дублируют отправку', async ({ page, context, baseURL }) => {
   const writes = await synthetic(context, baseURL, { session: true });
   await page.goto(terminal);
-  await expect(page.locator('.connection-badge')).toHaveText('записано в базу');
+  await expect(page.locator('.connection-badge')).toHaveAttribute('data-state', 'saved');
+  await expect(page.locator('.connection-badge')).toHaveText('База подключена');
   await page.getByRole('button', { name: 'Быстрый приём' }).click();
   const input = page.locator('#scanner-input-return');
   for (const serial of [issued, issued, another]) {
@@ -151,7 +152,7 @@ test('очередь переживает офлайн-перезапуск и �
   const network = { session: true };
   const writes = await synthetic(context, baseURL, network);
   await page.goto(terminal);
-  await expect(page.locator('.connection-badge')).toHaveText('записано в базу');
+  await expect(page.locator('.connection-badge')).toHaveAttribute('data-state', 'saved');
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   await page.getByRole('button', { name: 'Быстрый приём' }).click();
   network.offline = true;
