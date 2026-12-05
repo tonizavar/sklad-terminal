@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { FleetDevice } from "@/hooks/useFleet";
 import { elapsedLabel, formatTime, isDebt, STATUS_STYLE } from "@/lib/terminal";
@@ -24,8 +24,12 @@ export function FleetTable({
   onQuickAction,
   isOwner = false,
   pendingSerials,
+  loaded,
+  unavailable,
 }: {
   devices: FleetDevice[];
+  loaded: boolean;
+  unavailable: boolean;
   pendingSerials?: ReadonlySet<string>;
   now: Date;
   onSelect: (device: FleetDevice) => void;
@@ -40,6 +44,12 @@ export function FleetTable({
   const tableWrapRef = useRef<HTMLDivElement>(null);
   const activeSearch = externalFilter?.search ?? search;
   const activeStatus = externalFilter?.status ?? status;
+
+  const hasFilters = activeSearch.trim().length > 0 || activeStatus !== "all";
+
+  useEffect(() => {
+    if (tableWrapRef.current) tableWrapRef.current.scrollTop = 0;
+  }, [activeSearch, activeStatus, sort]);
 
   const rows = useMemo(() => {
     const q = activeSearch.trim().toUpperCase();
@@ -83,7 +93,7 @@ export function FleetTable({
           <span className="micro-label">Парк оборудования</span>
           <h2>Реестр сканеров</h2>
         </div>
-        <span className="fleet-count">{rows.length} <span>из {devices.length}</span></span>
+        <span className="fleet-count" aria-live="polite">{rows.length} <span>из {devices.length}</span></span>
       </div>
       <div className="fleet-toolbar mb-3 flex flex-wrap items-center gap-2">
         <div className="fleet-search">
@@ -102,6 +112,7 @@ export function FleetTable({
             <button
               key={f.id}
               type="button"
+              aria-pressed={activeStatus === f.id}
               onClick={() => setStatus(f.id)}
               className={cn(
                 "filter-button h-11 border px-3 text-sm font-medium transition-colors",
@@ -241,7 +252,15 @@ export function FleetTable({
             {rows.length === 0 && (
               <tr>
                 <td colSpan={onQuickAction ? 8 : 7} className="px-3 py-10 text-center text-sm text-muted-foreground">
-                  {devices.length === 0 ? "Парк пуст. Отсканируйте первый сканер, чтобы зарегистрировать." : "Ничего не найдено."}
+                  <span>{!loaded ? (unavailable ? "Реестр недоступен. Проверьте подключение." : "Загружаем реестр…") :
+                    devices.length === 0 ? "Парк пока пуст." :
+                    activeStatus === "debt" && !activeSearch.trim() ? "Просроченных сканеров нет." : "По этим условиям ничего не найдено."}</span>
+                  {loaded && hasFilters && !externalFilter && (
+                    <button type="button" className="ml-2 min-h-11 px-2 font-semibold text-primary underline underline-offset-2"
+                      onClick={() => { setSearch(""); setStatus("all"); }}>
+                      Сбросить фильтры
+                    </button>
+                  )}
                 </td>
               </tr>
             )}

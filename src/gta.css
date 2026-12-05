@@ -432,12 +432,18 @@
   color: hsl(var(--gta-teal));
 }
 
-/* Результат операции занимает постоянное место над полями сканирования. */
-.receipt-slot {
+/* Результат не сдвигает поля сканирования, когда появляется. */
+.receipt-slot:not([data-empty]) {
   display: flex;
-  min-height: 4.5rem;
   align-items: center;
-  margin-bottom: 0.5rem;
+  margin-block: 0.75rem;
+}
+.receipt-slot[data-empty] {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 [data-theme="gta"] .operation-receipt {
@@ -818,6 +824,7 @@
   line-height: 1.05;
 }
 [data-theme="gta"] .scan-kicker { color: #ffd5bd; }
+[data-theme="gta"] .scan-heading p { color: #e6d3d5; }
 [data-theme="gta"] .scan-controls .connection-badge { background: #171420; }
 [data-theme="gta"] .scan-pane-heading h2 {
   -webkit-text-fill-color: currentColor;
@@ -962,12 +969,12 @@
   display: none;
 }
 
-[data-theme="gta"] .scan-controls .connection-badge[data-state="saved"],
 [data-theme="gta"] .shell-main table thead th {
   color: hsl(var(--foreground) / .78);
 }
 [data-theme="gta"] .scan-controls .connection-badge[data-state="saved"] {
-  border-color: hsl(var(--border));
+  border-color: hsl(var(--st-free) / .38);
+  color: hsl(var(--st-free));
 }
 [data-theme="gta"] .scan-controls .connection-badge[data-state="saved"] .pulse-dot {
   background: currentColor;
@@ -1010,8 +1017,7 @@
     margin: 0;
     font-size: clamp(21px, 5.8vw, 28px);
   }
-  [data-theme="gta"] .scan-kicker,
-  [data-theme="gta"] .receipt-slot[data-empty] {
+  [data-theme="gta"] .scan-kicker {
     display: none;
   }
   .mobile-scan-switch {

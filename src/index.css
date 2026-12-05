@@ -1317,7 +1317,6 @@ body {
 }
 
 @media (max-width: 1279px) {
-  .clock-label,
   .operator-meta {
     display: none;
   }

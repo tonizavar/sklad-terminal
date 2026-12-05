@@ -680,6 +680,18 @@ export default function Terminal() {
       operationQueue.pendingIds.has(receipt.id) ? "pending" : "saved"
   );
 
+  const queuedCount = operationQueue.pendingCount;
+  const connectionAttention = !!operationQueue.syncError || (!operationQueue.offline && !!fleet.error);
+  const connectionState = connectionAttention ? "attention" :
+    operationQueue.offline || queuedCount > 0 || !fleet.loaded ? "pending" : "saved";
+  const connectionText = connectionAttention
+    ? queuedCount > 0 ? `Нужна сверка · в очереди: ${queuedCount}` : "Проверьте синхронизацию"
+    : operationQueue.offline
+      ? queuedCount > 0 ? `Нет сети · в очереди: ${queuedCount}` : "Нет сети"
+      : queuedCount > 0
+        ? `${operationQueue.syncing ? "Отправка" : "В очереди"}: ${queuedCount}`
+        : fleet.loaded ? "База подключена" : "Загрузка реестра…";
+
   const ReceiptIcon = receiptState === "saved" ? Check : receiptState === "rejected" ? X :
     receipt?.operation === "issue" ? ArrowUpRight : receipt?.operation === "return" ? ArrowDownToLine : Clock3;
 
@@ -692,20 +704,18 @@ export default function Terminal() {
             <div className="scan-heading">
               <span className="scan-kicker"><ScanLine size={15} aria-hidden /> Рабочий терминал</span>
               <h1>Выдача и приёмка</h1>
-
+              <p>Сканируйте в нужном поле. Переключать режим не нужно.</p>
             </div>
             <div className="scan-controls flex items-center gap-2">
               <span
                 className="connection-badge flex items-center gap-1.5 text-xs"
-                data-state={fleet.error ? "attention" : operationQueue.pendingCount || operationQueue.offline || !fleet.loaded ? "pending" : "saved"}
-                title={(fleet.error ? "Не удалось обновить реестр. Операции остаются на посту." : "Статус записи операций в общую базу")}
+                data-state={connectionState}
+                role="status"
+                aria-atomic="true"
+                title="Связь с общей базой и очередь операций"
               >
                 <span className="pulse-dot inline-block h-2 w-2 rounded-full" aria-hidden />
-                {fleet.error
-                  ? "требует внимания"
-                  : operationQueue.pendingCount > 0
-                    ? `на посту: ${operationQueue.pendingCount}${operationQueue.offline ? " · нет сети" : operationQueue.syncing ? " · отправка" : ""}`
-                    : operationQueue.offline ? "нет сети" : !fleet.loaded ? "загрузка реестра…" : "записано в базу"}
+                {connectionText}
               </span>
             </div>
           </div>
@@ -728,39 +738,6 @@ export default function Terminal() {
                 </button>
               );
             })}
-          </div>
-
-          <div className="receipt-slot" data-empty={!receipt || undefined} role="status" aria-atomic="true">
-            {receipt ? (
-              <div key={receipt.id} className="operation-receipt" data-state={receiptState} data-operation={receipt.operation}>
-                <span className="receipt-check" aria-hidden>
-                  <span key={receiptState} className="receipt-symbol"><ReceiptIcon size={18} /></span>
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold" title={receipt.text}>
-                    {receiptState === "rejected" ? "Нужна сверка" : receipt.text}
-                  </p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {receiptState === "rejected" ? "Проверьте предупреждение и повторите действие" :
-                      receiptState === "pending" ? "Сохранено на посту · ждёт связи с базой" : "Записано в общую базу"}
-                  </p>
-                </div>
-                {receipt.undo && receiptState !== "rejected" && (
-                  <button type="button" className="receipt-undo" title={profile?.role === "operator" ? "Можно отменить в течение 3 секунд" : "Можно отменить в течение 12 секунд"} onClick={() => {
-                    if (receipt.undoUntil && Date.now() < receipt.undoUntil) {
-                      send(receipt.undo!, "Последняя операция отменена", { allowUndo: false });
-                    }
-                  }}>
-                    Отменить
-                  </button>
-                )}
-                <button type="button" className="receipt-close" onClick={() => setReceipt(null)} aria-label="Закрыть результат">
-                  <X size={17} aria-hidden />
-                </button>
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">Результат последней операции появится здесь.</p>
-            )}
           </div>
 
           <div className="dual-scan-grid">
@@ -915,6 +892,37 @@ export default function Terminal() {
                 </section>
               );
             })}
+          </div>
+
+          <div className="receipt-slot" data-empty={!receipt || undefined} role="status" aria-atomic="true">
+            {receipt ? (
+              <div key={receipt.id} className="operation-receipt" data-state={receiptState} data-operation={receipt.operation}>
+                <span className="receipt-check" aria-hidden>
+                  <span key={receiptState} className="receipt-symbol"><ReceiptIcon size={18} /></span>
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold" title={receipt.text}>
+                    {receiptState === "rejected" ? "Нужна сверка" : receipt.text}
+                  </p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {receiptState === "rejected" ? "Проверьте предупреждение и повторите действие" :
+                      receiptState === "pending" ? "Сохранено на посту · ждёт связи с базой" : "Записано в общую базу"}
+                  </p>
+                </div>
+                {receipt.undo && receiptState !== "rejected" && (
+                  <button type="button" className="receipt-undo" title={profile?.role === "operator" ? "Можно отменить в течение 3 секунд" : "Можно отменить в течение 12 секунд"} onClick={() => {
+                    if (receipt.undoUntil && Date.now() < receipt.undoUntil) {
+                      send(receipt.undo!, "Последняя операция отменена", { allowUndo: false });
+                    }
+                  }}>
+                    Отменить
+                  </button>
+                )}
+                <button type="button" className="receipt-close" onClick={() => setReceipt(null)} aria-label="Закрыть результат">
+                  <X size={17} aria-hidden />
+                </button>
+              </div>
+            ) : null}
           </div>
 
           {/* Выбор при нескольких совпадениях по окончанию серийного */}
@@ -1082,7 +1090,7 @@ export default function Terminal() {
           ))}
         </section>
 
-        <FleetTable devices={fleet.devices} now={now} onSelect={setDrawer} onQuickAction={onQuickAction} isOwner={profile?.role === "owner"} pendingSerials={operationQueue.pendingSerials} />
+        <FleetTable devices={fleet.devices} now={now} onSelect={setDrawer} onQuickAction={onQuickAction} isOwner={profile?.role === "owner"} pendingSerials={operationQueue.pendingSerials} loaded={fleet.loaded} unavailable={!!fleet.error || operationQueue.offline} />
 
         {/* Лента поста — последние операции внизу страницы */}
         <section className="recent-panel border border-border bg-card p-4" aria-label="Последние операции">
