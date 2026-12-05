@@ -1,6 +1,6 @@
 const CACHE_PREFIX = `sklad-terminal:${self.registration.scope}:`;
-const CACHE = CACHE_PREFIX + "sklad-pages-terminal-warehouse-pages-20261205.2";
-const STATIC_FILES = ["index.html","depot-dusk.webp","manifest.webmanifest","icon-192.png","assets/index-BQV_x1Id.css","assets/react-DTyK3yHL.js","assets/query-Umwg5Eql.js","assets/index-p2nxKnfm.js"];
+const CACHE = CACHE_PREFIX + "sklad-pages-terminal-warehouse-pages-20261205.3";
+const STATIC_FILES = ["index.html","depot-dusk.webp","manifest.webmanifest","icon-192.png","assets/index-BmXfS5Ia.css","assets/react-DTyK3yHL.js","assets/query-Umwg5Eql.js","assets/index-BLtDLRey.js"];
 const scope = new URL(self.registration.scope);
 const shell = new URL("index.html", scope).href;
 
