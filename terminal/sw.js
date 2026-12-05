@@ -1,5 +1,6 @@
-const CACHE = "sklad-pages-terminal-warehouse-pages-20261128.2";
-const STATIC_FILES = ["index.html","depot-dusk.webp","manifest.webmanifest","icon-192.png","assets/index-DHXDpJMn.css","assets/react-DTyK3yHL.js","assets/query-Umwg5Eql.js","assets/index-BLibWwqM.js"];
+const CACHE_PREFIX = `sklad-terminal:${self.registration.scope}:`;
+const CACHE = CACHE_PREFIX + "sklad-pages-terminal-warehouse-pages-20261205.1";
+const STATIC_FILES = ["index.html","depot-dusk.webp","manifest.webmanifest","icon-192.png","assets/index-DHXDpJMn.css","assets/react-DTyK3yHL.js","assets/query-Umwg5Eql.js","assets/index-DLnu6QG2.js"];
 const scope = new URL(self.registration.scope);
 const shell = new URL("index.html", scope).href;
 
@@ -17,7 +18,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
     await Promise.all(keys.filter((key) =>
-      key.startsWith("sklad-pages-terminal-") && key !== CACHE
+      key.startsWith(CACHE_PREFIX) && key !== CACHE
     ).map((key) => caches.delete(key)));
     await self.clients.claim();
   })());
@@ -29,7 +30,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
 
-  if (request.mode === "navigate" && [scope.pathname, new URL(shell).pathname].includes(url.pathname)) {
+  if (request.mode === "navigate" && !url.pathname.startsWith(new URL("api/", scope).pathname) && !url.pathname.startsWith(new URL("assets/", scope).pathname)) {
     event.respondWith(fetch(request).catch(async () => {
       const response = await (await caches.open(CACHE)).match(shell);
       return response ?? Response.error();
