@@ -17,9 +17,16 @@ function calibrateOperatorClock(serverTime) {
 function saveOperatorSession() {
  try{sessionStorage.setItem('sklad_operator_session',JSON.stringify({token:operatorContext.token,profile:operatorContext.profile,pinVerified:true,clockOffsetMs:operatorContext.clock?.offsetMs??null}));}catch(_){}
 }
+const MAX_TIMEOUT_MS = 2147483647;
 function scheduleOperatorLock() {
  clearTimeout(operatorContext.timer);
- operatorContext.timer=setTimeout(()=>lockOperator('Время сессии истекло. Введите ID и PIN.'),Math.max(0,Date.parse(operatorContext.profile.expires_at)-serverNowMs()));
+ if (!operatorContext.profile?.expires_at) return;
+ const remaining = Math.max(0, Date.parse(operatorContext.profile.expires_at) - serverNowMs());
+ if (remaining > MAX_TIMEOUT_MS) {
+  operatorContext.timer = setTimeout(scheduleOperatorLock, MAX_TIMEOUT_MS);
+  return;
+ }
+ operatorContext.timer = setTimeout(() => lockOperator('Время сессии истекло. Введите ID и PIN.'), remaining);
 }
 function operatorActive() { return Boolean(operatorContext.profile && operatorContext.token && Date.parse(operatorContext.profile.expires_at)>serverNowMs()); }
 function requireOperator(owner = false) {
