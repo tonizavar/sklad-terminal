@@ -355,7 +355,13 @@ export default function Terminal() {
 
     // 1. Точное совпадение серийного среди активных устройств.
     const exact = fleet.bySerial.get(serial);
-    let device = exact && !exact.deletedAt ? exact : undefined;
+    if (exact?.deletedAt) {
+      signal("error");
+      toast.error("Этот сканер удалён из базы", { description: "История устройства сохранена в журнале." });
+      clearScans();
+      return;
+    }
+    let device = exact;
 
     // 2. Бейдж / ID сотрудника используется только в режиме приёмки.
     if (!device && nextMode === "return") {
@@ -373,8 +379,8 @@ export default function Terminal() {
       }
     }
 
-    // 3. Поиск по окончанию серийного (последние цифры).
-    if (!device && serial.length >= 3) {
+    // Окончание ищем только по короткому цифровому вводу, не по полному серийнику.
+    if (!device && /^[0-9]{3,9}$/.test(serial)) {
       const list = fleet.devices.filter((d) => d.serial.toUpperCase().endsWith(serial));
       if (list.length === 1) device = list[0];
       else if (list.length > 1) {
@@ -412,13 +418,6 @@ export default function Terminal() {
         toast.error(`Сканер ${serial} не зарегистрирован`);
         return;
       }
-      if (exact?.deletedAt) {
-        signal("error");
-        toast.error("Этот сканер удалён из базы", { description: "История устройства сохранена в журнале." });
-        clearScans();
-        return;
-      }
-
       if (nextMode === "return") {
         signal("error");
         toast.error("Сотрудник или сканер не найден", { description: "На этого сотрудника ничего не выдано. Проверьте ID или серийный номер сканера." });
