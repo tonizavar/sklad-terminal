@@ -12,7 +12,7 @@ async function synthetic(context, baseURL, options = {}) {
     employeeId: 'QA01', displayName: 'Тестовый оператор', role: 'operator',
     sessionId: 'qa-session', terminalId: 'qa-terminal', expiresAt: '2099-01-01T00:00:00.000Z',
   };
-  const devices = [issued, another].map((serial, index) => ({
+  const devices = options.devices || [issued, another].map((serial, index) => ({
     serial, model: 'Point', status: 'issued', holder: 'QA-HOLDER-' + index,
     shift: 'День', issuedAt: now, lastMove: now, defect: '', version: 'qa-' + index,
     revision: index + 1, deletedAt: null,
@@ -169,4 +169,63 @@ test('очередь переживает офлайн-перезапуск и �
   await context.setOffline(false);
   await expect.poll(() => writes.length).toBe(1);
   expect(writes[0].changes[0].serial).toBe(issued);
+});
+
+test('полный неизвестный или списанный номер не подменяется совпадением по окончанию', async ({page,context,baseURL}) => {
+  const absentPoint = '4123456789';
+  const retiredPoint = '5123456789';
+  const activeA = '12344123456789';
+  const activeB = '12345123456789';
+  const now = new Date().toISOString();
+  const devices = [
+    {serial:activeA, model:'Zebra', status:'issued', deletedAt:null},
+    {serial:activeB, model:'Zebra', status:'issued', deletedAt:null},
+    {serial:retiredPoint, model:'Point', status:'free', deletedAt:now},
+  ].map((d,i)=>({...d,holder:'QA-HOLDER-'+i,shift:'День',issuedAt:now,lastMove:now,defect:'',version:'qa-'+i,revision:i+1}));
+  const writes = await synthetic(context, baseURL, {session:true,devices});
+  await page.goto(terminal);
+  await expect(page.locator('.connection-badge')).toHaveAttribute('data-state','saved');
+  const input = page.locator('#scanner-input-return');
+  const confirm = page.getByRole('button', {name:'Принять на склад', exact:true});
+  for (const [serial,message] of [[absentPoint,'Сотрудник или сканер не найден'],[retiredPoint,'Этот сканер удалён из базы']]) {
+    await input.fill(serial);
+    await input.press('Enter');
+    await expect(page.getByText(message,{exact:true})).toBeVisible();
+    await expect(confirm).toHaveCount(0);
+    expect(writes).toHaveLength(0);
+  }
+  await input.fill('4123456789'.slice(-8));
+  await input.press('Enter');
+  const matches = page.getByRole('group', {name:'Варианты сканеров'});
+  await expect(matches.getByRole('button', {name:new RegExp(activeA)})).toBeVisible();
+  await expect(matches.getByRole('button', {name:new RegExp(activeB)})).toBeVisible();
+  await expect(confirm).toHaveCount(0);
+  expect(writes).toHaveLength(0);
+  await page.keyboard.press('Escape');
+  await input.fill(activeA);
+  await input.press('Enter');
+  await expect(confirm).toBeVisible();
+  await confirm.click();
+  await expect.poll(()=>writes.length).toBe(1);
+  expect(writes[0].changes[0].serial).toBe(activeA);
+});
+
+test('выдача и подтверждённая приёмка по точному номеру', async ({page,context,baseURL}) => {
+  const now=new Date().toISOString();
+  const writes=await synthetic(context,baseURL,{session:true,devices:[{serial:issued,model:'Point',status:'free',deletedAt:null,holder:'',shift:'День',issuedAt:null,lastMove:now,defect:'',version:'qa-0',revision:1}]});
+  await page.goto(terminal);
+  await expect(page.locator('.connection-badge')).toHaveAttribute('data-state','saved');
+  const issue=page.locator('#scanner-input-issue');
+  await issue.fill(issued);
+  await issue.press('Enter');
+  await page.locator('#holder').fill('QA-NEW-HOLDER');
+  await page.getByRole('button',{name:'Подтвердить выдачу'}).click();
+  await expect.poll(()=>writes.length).toBe(1);
+  expect(writes[0].changes[0].after).toMatchObject({serial:issued,holder:'QA-NEW-HOLDER',status:'issued'});
+  const ret=page.locator('#scanner-input-return');
+  await ret.fill(issued);
+  await ret.press('Enter');
+  await page.getByRole('button',{name:'Принять на склад'}).click();
+  await expect.poll(()=>writes.length).toBe(2);
+  expect(writes[1].changes[0].after).toMatchObject({serial:issued,status:'free'});
 });
