@@ -1,3 +1,4 @@
+import { liveSummary } from "@/lib/liveQueries";
 import { toast } from "sonner";
 import { trpc } from "@/providers/trpc";
 import { downloadText, formatDateTime } from "@/lib/terminal";
@@ -12,7 +13,7 @@ function sizeLabel(bytes: number | null | undefined): string {
 
 export default function Backups() {
   const utils = trpc.useUtils();
-  const list = trpc.backups.list.useQuery();
+  const list = trpc.backups.list.useQuery(undefined, liveSummary);
   const create = trpc.backups.create.useMutation();
   const remove = trpc.backups.remove.useMutation();
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { UpdateNotice } from "@/components/UpdateNotice";
 import { Brand } from "@/components/Brand";
 import { Toaster } from "@/components/ui/sonner";
 import { SessionProvider } from "@/lib/SessionProvider";
@@ -33,67 +34,6 @@ import {
   VolumeX,
 } from "lucide-react";
 export const SOUND_KEY = "sklad.sound";
-
-declare const __APP_BUILD_ID__: string;
-
-/** Проверяет версию опубликованных файлов независимо от версии API. */
-function UpdateNotice() {
-  const { pendingCount } = useOperationQueue();
-  const [available, setAvailable] = useState(false);
-  useEffect(() => {
-    if (!import.meta.env.PROD) return;
-    const controller = new AbortController();
-    let checking = false;
-
-    async function checkVersion() {
-      if (checking) return;
-      checking = true;
-      try {
-        const response = await fetch(import.meta.env.BASE_URL + "build-id.txt", {
-          cache: "no-store",
-          signal: controller.signal,
-        });
-        if (!response.ok) return;
-        const version = (await response.text()).trim();
-        if (/^[a-zA-Z0-9._-]{1,100}$/.test(version) && !controller.signal.aborted) {
-          setAvailable(version !== __APP_BUILD_ID__);
-        }
-      } catch {
-        // При потере сети оставляем текущий рабочий экран.
-      } finally {
-        checking = false;
-      }
-    }
-
-    void checkVersion();
-    const timer = window.setInterval(checkVersion, 15000);
-    const onVisible = () => {
-      if (document.visibilityState === "visible") void checkVersion();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("focus", onVisible);
-    return () => {
-      controller.abort();
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("focus", onVisible);
-    };
-  }, []);
-
-  if (!available) return null;
-  return (
-    <aside className="terminal-update" aria-label="Обновление терминала">
-      <span role="status">Доступна новая версия. Завершите текущую операцию перед обновлением.</span>
-      <button type="button" disabled={pendingCount > 0} onClick={() => {
-        if (window.confirm("Обновить терминал сейчас? Незавершённый ввод в формах будет сброшен.")) {
-          window.location.reload();
-        }
-      }}>
-        {pendingCount > 0 ? "Сначала дождитесь записи операций" : "Обновить"}
-      </button>
-    </aside>
-  );
-}
 
 function Clock() {
   const { serverNow } = useSession();

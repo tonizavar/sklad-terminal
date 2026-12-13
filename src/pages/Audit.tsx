@@ -1,3 +1,4 @@
+import { liveList } from "@/lib/liveQueries";
 import { useState } from "react";
 import { trpc } from "@/providers/trpc";
 import { reportPeriod, formatDateTime } from "@/lib/terminal";
@@ -35,7 +36,7 @@ const ACTION_LABELS: Record<string, string> = {
 };
 
 export default function Audit() {
-  const [range, setRange] = useReportRange();
+  const [range, setRange, liveRange] = useReportRange();
   const { from, to } = range;
   const [employee, setEmployee] = useState("");
   const [pages, setPages] = useState<number[]>([]);
@@ -48,15 +49,15 @@ export default function Audit() {
     employeeId: employee.trim() || undefined,
     before: cursor,
     limit: 100,
-  }, { enabled: !period.error });
+  }, { ...liveList, enabled: !period.error, refetchInterval: cursor ? false : liveList.refetchInterval });
 
   const rows = query.data ?? [];
   const lastId = rows.length > 0 ? rows[rows.length - 1].id : undefined;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-update-busy={!liveRange || !!cursor}>
       <div className="period-bar flex flex-wrap items-end gap-3">
-        <PeriodFields range={range} onChange={(value) => { setRange(value); setPages([]); }} />
+        <PeriodFields range={range} onChange={(value, live) => { setRange(value, live); setPages([]); }} />
         <div className="space-y-1.5">
           <Label htmlFor="employee" className="micro-label">Сотрудник</Label>
           <Input

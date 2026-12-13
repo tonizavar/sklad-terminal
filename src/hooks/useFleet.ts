@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer } from "react";
+import { useEffect, useMemo, useReducer, useRef } from "react";
 import { trpc } from "@/providers/trpc";
 import { useOperationQueue, type QueuedOperation } from "@/lib/operationQueue";
 import type { DeviceState } from "@contracts/types";
@@ -58,14 +58,16 @@ export function applyOperationOverlays(
 
 /**
  * Парк устройств с дельта-синхронизацией: первая загрузка — полный снимок,
- * дальше только изменения после курсора ревизии. Опрос раз в 8 секунд при активной вкладке.
+ * дальше только изменения после курсора ревизии. Опрос раз в 4 секунды при активной вкладке.
  */
 export function useFleet(enabled: boolean) {
   const { overlays, pendingCount, offline, acknowledge } = useOperationQueue();
+  const utils = trpc.useUtils();
+  const lastRevision = useRef<number | null>(null);
   const [state, receiveSnapshot] = useReducer(mergeSnapshot, { cursor: 0, map: new Map(), loaded: false });
   const pull = trpc.devices.pull.useQuery(
     { after: state.cursor },
-    { enabled, refetchInterval: 8000, refetchOnWindowFocus: true, staleTime: 0 },
+    { enabled, refetchInterval: 4000, refetchOnWindowFocus: true, refetchOnReconnect: "always", staleTime: 0, gcTime: 0 },
   );
 
   useEffect(() => {
@@ -73,7 +75,16 @@ export function useFleet(enabled: boolean) {
     if (!data) return;
     receiveSnapshot(data);
     acknowledge(data.devices);
-  }, [pull.data, acknowledge]);
+    // Подтягиваем зависимые списки при изменении ревизии, а не при каждом опросе.
+    const previous = lastRevision.current;
+    lastRevision.current = data.cursor;
+    if (previous !== null && previous !== data.cursor) {
+      void utils.reports.movements.invalidate({ limit: 30 });
+      void utils.devices.history.invalidate();
+      void utils.reports.debts.invalidate();
+      void utils.reports.violationSummary.invalidate();
+    }
+  }, [pull.data, acknowledge, utils]);
 
   const visibleMap = useMemo(() => applyOperationOverlays(state.map, overlays), [state.map, overlays]);
   const devices = useMemo(() => [...visibleMap.values()].filter((d) => !d.deletedAt), [visibleMap]);

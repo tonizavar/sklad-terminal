@@ -150,7 +150,7 @@ export default function Equipment() {
   ].filter(({ serials }) => serials.length > 0);
 
   return (
-    <div className="equipment-page min-w-0">
+    <div className="equipment-page min-w-0" data-update-busy={!!(serial || bulkSerials || deleteTarget)}>
       {fleet.error && <p className="load-warning" role="alert">Не удалось обновить парк оборудования. Проверьте подключение.</p>}
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>

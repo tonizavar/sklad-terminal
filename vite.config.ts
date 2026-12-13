@@ -30,6 +30,9 @@ export default defineConfig({
     },
     {
       name: "app-build-id",
+      transformIndexHtml() {
+        return [{ tag: "meta", attrs: { name: "terminal-build", content: buildId }, injectTo: "head" }];
+      },
       generateBundle(_options, bundle) {
         this.emitFile({ type: "asset", fileName: "build-id.txt", source: buildId });
         const staticFiles = [

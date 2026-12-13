@@ -83,7 +83,7 @@ export default function Terminal() {
     from: new Date(minute * 60_000 - 24 * 3600_000).toISOString(),
     to: new Date((minute + 1) * 60_000).toISOString(),
     limit: 30,
-  }, { placeholderData: keepPreviousData });
+  }, { placeholderData: keepPreviousData, refetchOnWindowFocus: "always", refetchOnReconnect: "always" });
   const [lookupHolder, setLookupHolder] = useState("");
   useEffect(() => {
     if (mode.kind !== "issue") return;
@@ -674,7 +674,10 @@ export default function Terminal() {
     receipt?.operation === "issue" ? ArrowUpRight : receipt?.operation === "return" ? ArrowDownToLine : Clock3;
 
   return (
-    <div className="terminal-layout">
+    <div className="terminal-layout" data-update-busy={
+      mode.kind !== "idle" || !!receipt || !!matchList || holderSearchOpen || !!drawerSerial ||
+      !!scans.issue || !!scans.return || !fleet.loaded || !!fleet.error
+    }>
       <section className="scan-workspace" data-work-mode={workMode} aria-label="Сканирование">
           <div className="post-banner">
             <div className="post-heading">

@@ -1,3 +1,4 @@
+import { liveList, liveSummary } from "@/lib/liveQueries";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { trpc } from "@/providers/trpc";
@@ -13,7 +14,7 @@ import { cn } from "@/lib/utils";
 
 export default function Reports() {
   const { clockOffset } = useSession();
-  const [range, setRange] = useReportRange();
+  const [range, setRange, liveRange] = useReportRange();
   const { from, to } = range;
   const [serialFilter, setSerialFilter] = useState("");
 
@@ -23,10 +24,10 @@ export default function Reports() {
     to: period.to ?? "",
     serial: serialFilter.trim() || undefined,
     limit: 1000,
-  }, { enabled: !period.error });
-  const fleet = trpc.reports.fleet.useQuery(undefined, { refetchInterval: 60_000 });
-  const preferences = trpc.reports.modelPreferences.useQuery();
-  const holderUsage = trpc.reports.holderUsage.useQuery();
+  }, { ...liveList, enabled: !period.error });
+  const fleet = trpc.reports.fleet.useQuery(undefined, liveSummary);
+  const preferences = trpc.reports.modelPreferences.useQuery(undefined, liveSummary);
+  const holderUsage = trpc.reports.holderUsage.useQuery(undefined, liveSummary);
   const [holderSearch, setHolderSearch] = useState("");
   const [preferenceSearch, setPreferenceSearch] = useState("");
   const record = trpc.reports.recordAction.useMutation();
@@ -113,7 +114,7 @@ export default function Reports() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-update-busy={!liveRange}>
       <div className="period-bar flex flex-wrap items-end gap-3">
         <PeriodFields range={range} onChange={setRange} />
         <div className="space-y-1.5">

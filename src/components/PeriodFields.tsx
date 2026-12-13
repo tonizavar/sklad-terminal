@@ -5,12 +5,12 @@ import { useSession } from "@/lib/session";
 
 type Range = { from: string; to: string };
 
-export function PeriodFields({ range, onChange }: { range: Range; onChange: (range: Range) => void }) {
+export function PeriodFields({ range, onChange }: { range: Range; onChange: (range: Range, live?: boolean) => void }) {
   const { serverNow } = useSession();
   return (
     <>
       <div className="period-presets" role="group" aria-label="Быстрый выбор смены">
-        <button type="button" onClick={() => onChange(shiftPeriod(serverNow(), false))}>Текущая смена</button>
+        <button type="button" onClick={() => onChange(shiftPeriod(serverNow(), false), true)}>Текущая смена</button>
         <button type="button" onClick={() => onChange(shiftPeriod(serverNow(), true))}>Прошлая смена</button>
       </div>
       {(["from", "to"] as const).map((field) => (

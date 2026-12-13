@@ -1,3 +1,4 @@
+import { liveList } from "@/lib/liveQueries";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { trpc } from "@/providers/trpc";
@@ -8,10 +9,10 @@ import { Label } from "@/components/ui/label";
 
 export default function People() {
   const utils = trpc.useUtils();
-  const list = trpc.operators.list.useQuery();
-  const requests = trpc.registration.pending.useQuery(undefined, { refetchInterval: 15000 });
+  const list = trpc.operators.list.useQuery(undefined, liveList);
+  const requests = trpc.registration.pending.useQuery(undefined, liveList);
   const review = trpc.registration.review.useMutation();
-  const terminals = trpc.operators.terminals.useQuery();
+  const terminals = trpc.operators.terminals.useQuery(undefined, liveList);
   const create = trpc.operators.create.useMutation();
   const resetPin = trpc.operators.resetPin.useMutation();
   const setActive = trpc.operators.setActive.useMutation();
@@ -66,7 +67,7 @@ export default function People() {
   }
 
   return (
-    <div className="grid min-w-0 gap-4 lg:grid-cols-2">
+    <div className="grid min-w-0 gap-4 lg:grid-cols-2" data-update-busy={!!(pinTarget || resetCode)}>
       <section className="min-w-0 space-y-4">
         <div className="border border-border bg-card p-4">
           <h2 className="micro-label mb-2">Заявки на регистрацию</h2>
