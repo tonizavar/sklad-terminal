@@ -2241,7 +2241,8 @@ function openDeleteModal() {
   $('delSearch').value = '';
   renderDeleteList();
   openModal('delModal');
-  setTimeout(() => $('delSearch').focus(), 50);
+  // Отложенный фокус мог увести Enter с кнопки отмены во вложенном окне.
+  $('delSearch').focus();
 }
 function renderDeleteList() {
   const q = ($('delSearch').value || '').trim().toUpperCase();

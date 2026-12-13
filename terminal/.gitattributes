@@ -1,0 +1,6 @@
+# Keep the bytes of Vite's output stable across checkouts.
+*.js text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.txt text eol=lf
+*.webmanifest text eol=lf

@@ -14,7 +14,7 @@ const legacyFiles = classic
   : {};
 const mime = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp',
+  '.woff2': 'font/woff2', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp',
   '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8',
 };
 let deployment = 'reset';

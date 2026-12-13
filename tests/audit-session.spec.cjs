@@ -132,6 +132,22 @@ test('Enter on Cancel leaves the scanner in stock',async({page})=>{
  await page.keyboard.press('Enter');await expect(page.locator('#confirmDialogModal')).toBeHidden();await expect(page.locator('#mTotal')).toHaveText('2');
 });
 
+test('a fast retirement confirmation keeps focus after the parent search opens', async ({page}) => {
+ await page.clock.install();
+ const backend = await boot(page);
+ // Оба окна открываются за один цикл событий, до отложенной фокусировки поиска.
+ await page.evaluate(() => {
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', ctrlKey: true, altKey: true, bubbles: true }));
+  document.querySelector('[data-del-sn="AUDIT-AA"]').click();
+ });
+ await page.clock.fastForward(100);
+ await expect(page.locator('#confirmDialogCancelBtn')).toBeFocused();
+ await page.keyboard.press('Enter');
+ await expect(page.locator('#confirmDialogModal')).toBeHidden();
+ await expect(page.locator('#mTotal')).toHaveText('2');
+ expect(backend.moves).toHaveLength(0);
+});
+
 test('a full serial takes precedence over suffix matches on issue',async({page})=>{
  const back=await boot(page,{owner:false,devices:[free('AUDIT-AA'),free('OTHER-AUDIT-AA')]});
  await page.locator('#issWorker').fill('AUDIT-HOLDER');await page.locator('#issSn').fill('AUDIT-AA');await page.locator('#issSn').press('Enter');
