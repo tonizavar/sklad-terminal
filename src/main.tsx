@@ -3,9 +3,10 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HashRouter } from 'react-router'
 import './index.css'
-import './modern.css'
-import './wow.css'
-import './gta.css'
+import './access.css'
+import './post.css'
+import './registry.css'
+import './management.css'
 import { TRPCProvider } from "@/providers/trpc"
 import App from './App.tsx'
 

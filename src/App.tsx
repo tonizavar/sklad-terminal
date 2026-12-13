@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
-import { Navigate, NavLink, Route, Routes, useNavigate } from "react-router";
+import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Brand } from "@/components/Brand";
 import { Toaster } from "@/components/ui/sonner";
-import { SessionProvider, useSession } from "@/lib/session";
+import { SessionProvider } from "@/lib/SessionProvider";
+import { useSession } from "@/lib/session";
 import { useOperationQueue } from "@/lib/operationQueue";
 import { trpc } from "@/providers/trpc";
 import Login from "@/pages/Login";
@@ -18,11 +21,12 @@ import { useDebtCount } from "@/lib/debts";
 import {
   AlertTriangle,
   ChartNoAxesCombined,
+  ChevronDown,
   DatabaseBackup,
   LayoutDashboard,
   LogOut,
   Package,
-  ScanLine,
+  TimerReset,
   ScrollText,
   Users,
   Volume2,
@@ -100,8 +104,8 @@ function Clock() {
   }, [serverNow]);
   return (
     <span className="clock-chip font-mono text-sm tabular-nums text-muted-foreground">
-      <span className="clock-label">Время поста</span>
-      {now.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+      {now.toLocaleTimeString("ru-RU", { timeZone: "Europe/Moscow", hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+      <span className="clock-label">МСК</span>
     </span>
   );
 }
@@ -109,24 +113,30 @@ function Clock() {
 function Shell({ children }: { children: React.ReactNode }) {
   const { profile, logout } = useSession();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [sound, setSound] = useState(() => localStorage.getItem(SOUND_KEY) !== "off");
   const heartbeat = trpc.auth.heartbeat.useMutation();
   const debtCount = useDebtCount(!!profile);
   const { pendingCount, offline, syncError, rejectedSerials, clearSyncError } = useOperationQueue();
 
   useEffect(() => {
-    heartbeat.mutate();
-    const t = setInterval(() => heartbeat.mutate(), 60 * 1000);
+    const send = () => { if (navigator.onLine) heartbeat.mutate(); };
+    send();
+    const t = setInterval(send, 60 * 1000);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
 
   if (!profile) return <Navigate to="/login" replace />;
   const owner = profile.role === "owner";
 
   const nav = [
     { to: "/", label: "Пост", end: true, icon: LayoutDashboard },
-    { to: "/debts", label: debtCount > 0 ? `Должники · ${debtCount}` : "Должники", alert: debtCount > 0, icon: AlertTriangle },
+    { to: "/debts", label: "Должники", count: debtCount, icon: TimerReset },
     ...(owner ? [{ to: "/reports", label: "Отчёты", icon: ChartNoAxesCombined }] : []),
     ...(owner ? [{ to: "/equipment", label: "Оборудование", icon: Package }] : []),
     ...(owner ? [{ to: "/audit", label: "Журнал", icon: ScrollText }] : []),
@@ -134,36 +144,50 @@ function Shell({ children }: { children: React.ReactNode }) {
     ...(owner ? [{ to: "/backups", label: "Копии", icon: DatabaseBackup }] : []),
   ];
 
+  const pageTitle = nav.find((item) => item.to === pathname)?.label;
+  const showHeading = !["/", "/equipment", "/debts"].includes(pathname);
+  const initials = (profile.displayName || profile.employeeId).trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+
   return (
-    <div className="app-shell flex min-h-dvh flex-col bg-background">
-      <header className="shell-header sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur">
-        <div className="shell-header-inner mx-auto flex min-h-14 max-w-[1600px] flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2">
-          <div className="shell-brand flex items-center gap-2.5">
-            <span className="brand-mark" aria-hidden><ScanLine size={24} strokeWidth={1.8} /></span>
-            <span className="brand-copy">
-              <span className="brand-title">Склад</span>
-              <span className="brand-subtitle">Терминал</span>
-            </span>
-          </div>
-          <nav className="shell-nav order-3 -mx-1 flex w-full items-center gap-1 overflow-x-auto sm:order-none sm:ml-2 sm:w-auto">
-            {nav.map((item) => {
+    <div className="app-shell">
+      <header className="shell-header">
+        <div className="shell-header-inner">
+          <NavLink to="/" end className="shell-brand" aria-label="Склад, рабочий пост"><Brand /></NavLink>
+          <nav className="shell-nav" aria-label="Разделы терминала">
+            {nav.map((item, index) => {
               const Icon = item.icon;
               return (
                 <NavLink
                   key={item.to}
                   to={item.to}
+                  data-extra={index > 1 || undefined}
                   end={item.end}
                   className={({ isActive }) =>
-                    `nav-link ${isActive ? "active" : ""} ${"alert" in item && item.alert ? "alert" : ""}`
+                    `nav-link ${isActive ? "active" : ""}`
                   }
                 >
                   <Icon size={15} strokeWidth={1.9} aria-hidden />
                   <span>{item.label}</span>
+                  {"count" in item && !!item.count && <span className="nav-count">{item.count}</span>}
                 </NavLink>
               );
             })}
+            {owner && (
+              <DropdownMenu>
+                <DropdownMenuTrigger className={`nav-link nav-more ${nav.slice(2).some((item) => item.to === pathname) ? "active" : ""}`}>
+                  Ещё <ChevronDown size={16} aria-hidden />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" sideOffset={6} className="nav-menu">
+                  {nav.slice(2).map((item) => (
+                    <DropdownMenuItem key={item.to} asChild>
+                      <NavLink to={item.to}><item.icon size={16} aria-hidden />{item.label}</NavLink>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           </nav>
-          <div className="shell-tools ml-auto flex items-center gap-2">
+          <div className="shell-tools">
             <Clock />
             <button
               type="button"
@@ -177,10 +201,11 @@ function Shell({ children }: { children: React.ReactNode }) {
             >
               {sound ? <Volume2 size={18} /> : <VolumeX size={18} />}
             </button>
-            <div className="operator-meta hidden text-right sm:block">
+            <span className="operator-avatar" title={profile.displayName || profile.employeeId} aria-label={profile.displayName || profile.employeeId}>{initials}</span>
+            <div className="operator-meta">
               <div className="text-sm font-semibold leading-tight">{profile.displayName || profile.employeeId}</div>
               <div className="font-mono text-[11px] text-muted-foreground">
-                {profile.employeeId} · {owner ? "создатель" : "оператор"}
+                {owner ? "Владелец" : "Оператор"} · {profile.employeeId}
               </div>
             </div>
             <button
@@ -197,15 +222,17 @@ function Shell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </header>
-      <main className="shell-main mx-auto w-full max-w-[1600px] flex-1 px-4 py-4">
+      <main className="shell-main" data-section={pathname.slice(1) || "post"}>
+        {showHeading && <h1 className="section-title">{pageTitle}</h1>}
         {pendingCount > 0 && (
-          <p role="status" className="mb-2 text-xs text-muted-foreground">
+          <p role="status" className="pending-summary">
             На посту сохранено операций: {pendingCount}. {offline ? "Ждём связи с сервером." : "Отправляем в общую базу."}
           </p>
         )}
         {syncError && (
           <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/60 px-3 py-2 text-sm">
-            <div className="min-w-0 break-words">
+            <AlertTriangle size={18} aria-hidden />
+            <div className="min-w-0 flex-1 break-words">
               <p>{syncError}</p>
               {rejectedSerials.length > 1 && (
                 <details className="mt-1 text-xs">
@@ -224,14 +251,15 @@ function Shell({ children }: { children: React.ReactNode }) {
 }
 
 function Boot() {
-  const { connectionRequired } = useSession();
+  const { connectionRequired, logout } = useSession();
   return (
     <div className="flex min-h-dvh items-center justify-center bg-background">
-      <div className="flex items-center gap-3 text-muted-foreground">
+      <div className="flex flex-col items-center gap-4 px-5 text-center text-muted-foreground">
         <span className="pulse-dot inline-block h-2.5 w-2.5 bg-primary" aria-hidden />
         <span role="status" className="max-w-xs text-sm">{connectionRequired
           ? "Нет связи для проверки сеанса. Операции останутся на посту. Терминал продолжит работу после подключения."
           : "Загрузка терминала…"}</span>
+        {connectionRequired && <button className="min-h-11 px-4 font-medium text-primary underline" onClick={() => void logout()}>Выйти с поста</button>}
       </div>
     </div>
   );
@@ -286,7 +314,7 @@ export default function App() {
         <Route path="/backups" element={<OwnerGuard><Backups /></OwnerGuard>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-      <Toaster position="top-center" />
+      <Toaster position="top-center" theme="dark" />
     </SessionProvider>
   );
 }

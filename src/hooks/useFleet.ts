@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useReducer } from "react";
 import { trpc } from "@/providers/trpc";
 import { useOperationQueue, type QueuedOperation } from "@/lib/operationQueue";
 import type { DeviceState } from "@contracts/types";
@@ -11,6 +11,19 @@ interface FleetState {
   loaded: boolean;
 }
 
+type FleetSnapshot = { cursor: number; full: boolean; devices: FleetDevice[] };
+
+function mergeSnapshot(prev: FleetState, data: FleetSnapshot): FleetState {
+  if (!data.full && data.cursor < prev.cursor) return prev;
+  // Пустая дельта не меняет состояние и не перерисовывает реестр.
+  if (!data.full && data.devices.length === 0 && data.cursor === prev.cursor) {
+    return prev.loaded ? prev : { ...prev, loaded: true };
+  }
+  const map = data.full ? new Map<string, FleetDevice>() : new Map(prev.map);
+  for (const device of data.devices) map.set(device.serial, device);
+  return { cursor: data.cursor, map, loaded: true };
+}
+
 /** Накладывает локальную очередь только если предыдущая версия совпадает. */
 export function applyOperationOverlays(
   serverMap: Map<string, FleetDevice>,
@@ -18,17 +31,18 @@ export function applyOperationOverlays(
 ): Map<string, FleetDevice> {
   const map = new Map(serverMap);
   for (const operation of operations) {
+    // Сервер принимает замену целиком. Если другой пост опередил нас хотя бы
+    // по одному устройству, нельзя показывать вторую половину как состоявшуюся.
+    const compatible = operation.changes.every(({ serial, before }) => {
+      const current = map.get(serial);
+      return current?.version === `${operation.id}:${serial}` ||
+        (before ? current?.version === before.version : !current);
+    });
+    if (!compatible) continue;
     for (const change of operation.changes) {
       const current = map.get(change.serial);
       const predictedVersion = `${operation.id}:${change.serial}`;
-      // Pull уже содержит это изменение — повторно накладывать его не нужно.
       if (current?.version === predictedVersion) continue;
-      if (change.before === null) {
-        if (current) continue;
-      } else if (!current || current.version !== change.before.version) {
-        // Другой пост изменил сканер: показываем серверную правду, а не устаревший локальный снимок.
-        continue;
-      }
       const base: DeviceState = change.after ?? current ?? change.before!;
       map.set(change.serial, {
         ...base,
@@ -48,7 +62,7 @@ export function applyOperationOverlays(
  */
 export function useFleet(enabled: boolean) {
   const { overlays, pendingCount, offline, acknowledge } = useOperationQueue();
-  const [state, setState] = useState<FleetState>({ cursor: 0, map: new Map(), loaded: false });
+  const [state, receiveSnapshot] = useReducer(mergeSnapshot, { cursor: 0, map: new Map(), loaded: false });
   const pull = trpc.devices.pull.useQuery(
     { after: state.cursor },
     { enabled, refetchInterval: 8000, refetchOnWindowFocus: true, staleTime: 0 },
@@ -57,16 +71,7 @@ export function useFleet(enabled: boolean) {
   useEffect(() => {
     const data = pull.data;
     if (!data) return;
-    setState((prev) => {
-      if (!data.full && data.cursor < prev.cursor) return prev;
-      // Пустая дельта не меняет состояние и не перерисовывает реестр.
-      if (!data.full && data.devices.length === 0 && data.cursor === prev.cursor) {
-        return prev.loaded ? prev : { ...prev, loaded: true };
-      }
-      const map = data.full ? new Map<string, FleetDevice>() : new Map(prev.map);
-      for (const d of data.devices) map.set(d.serial, d);
-      return { cursor: data.cursor, map, loaded: true };
-    });
+    receiveSnapshot(data);
     acknowledge(data.devices);
   }, [pull.data, acknowledge]);
 

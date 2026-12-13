@@ -23,8 +23,8 @@ import {
 } from "@/components/ui/alert-dialog";
 
 function deviceState(device: FleetDevice): DeviceState {
-  const { revision: _revision, ...state } = device;
-  return state;
+  const { serial, model, status, holder, shift, issuedAt, lastMove, defect, version, deletedAt } = device;
+  return { serial, model, status, holder, shift, issuedAt, lastMove, defect, version, deletedAt };
 }
 
 function registrationChange(serial: string, model: ScannerModel, ts: string): DeviceChange {
@@ -103,6 +103,7 @@ export default function Equipment() {
       });
       return;
     }
+    if (!fleet.loaded || fleet.bySerial.has(normalizedSerial)) return;
     const ok = send(
       [registrationChange(normalizedSerial, model, serverNow().toISOString())],
       `${normalizedSerial} поставлен в очередь`,
@@ -121,7 +122,12 @@ export default function Equipment() {
 
   function deleteDevice() {
     if (!deleteTarget) return;
-    const device = deleteTarget;
+    const device = fleet.bySerial.get(deleteTarget.serial);
+    if (!device || device.deletedAt || device.status !== "free" || device.version !== deleteTarget.version) {
+      toast.warning("Данные сканера изменились. Проверьте его состояние.");
+      setDeleteTarget(null);
+      return;
+    }
     const ok = send(
       [{
         serial: device.serial,
@@ -145,6 +151,7 @@ export default function Equipment() {
 
   return (
     <div className="equipment-page min-w-0">
+      {fleet.error && <p className="load-warning" role="alert">Не удалось обновить парк оборудования. Проверьте подключение.</p>}
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="micro-label mb-2">Управление владельца</div>
@@ -154,7 +161,7 @@ export default function Equipment() {
           </p>
         </div>
         <span className="rounded-full bg-secondary/60 px-3 py-1.5 text-sm font-semibold">
-          {fleet.devices.length} в базе
+          {fleet.loaded ? `${fleet.devices.length} в базе` : "Загрузка…"}
         </span>
       </div>
 
@@ -213,13 +220,15 @@ export default function Equipment() {
                 value={serial}
                 onChange={(event) => setSerial(fromRussianKeyboardLayout(event.target.value).toUpperCase())}
                 className="h-12 font-mono uppercase"
-                placeholder="Сканируйте или введите номер"
+                placeholder="Номер сканера"
                 autoComplete="off"
                 required
                 maxLength={20}
               />
               <p className={cn("min-h-5 text-xs", normalizedSerial && !model ? "text-[hsl(var(--st-debt))]" : "text-muted-foreground")}>
-                {model ? `Модель: ${model}` : normalizedSerial ? "Такой формат не разрешён" : "Zebra — 14 цифр, Point — 10 цифр, Meferi — MEK4CS + 12 цифр"}
+                {fleet.bySerial.has(normalizedSerial) ? fleet.bySerial.get(normalizedSerial)?.deletedAt
+                  ? "Сканер списан. Проверьте его историю." : "Этот сканер уже в базе." :
+                  model ? `Модель: ${model}` : normalizedSerial ? "Такой формат не разрешён" : "Zebra — 14 цифр, Point — 10 цифр, Meferi — MEK4CS + 12 цифр"}
               </p>
             </div>
             <Button type="submit" className="h-11 w-full" disabled={!model || !fleet.loaded || fleet.bySerial.has(normalizedSerial)}>
@@ -230,7 +239,7 @@ export default function Equipment() {
         </section>
 
         <section className="min-w-0" aria-labelledby="equipment-list-title">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="equipment-search mb-3 flex flex-wrap items-center justify-between gap-3">
             <h2 id="equipment-list-title" className="font-semibold">Активный парк</h2>
             <div className="relative min-w-0 flex-1 sm:max-w-xs">
               <Search className="pointer-events-none absolute left-3 top-3 text-muted-foreground" size={16} aria-hidden />
@@ -238,13 +247,13 @@ export default function Equipment() {
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 className="h-10 pl-9"
-                placeholder="Номер, модель или получатель"
+                placeholder="Номер, модель или ФИО"
                 aria-label="Поиск по базе оборудования"
               />
             </div>
           </div>
           <div className="max-h-[65vh] overflow-auto rounded-xl border border-border">
-            <table className="w-full border-collapse text-sm">
+            <table className="equipment-table w-full border-collapse text-sm">
               <thead className="sticky top-0 z-10">
                 <tr className="text-left">
                   <th className="micro-label px-3 py-3">Серийный №</th>
@@ -264,7 +273,7 @@ export default function Equipment() {
                         {STATUS_LABELS[device.status]}
                       </span>
                     </td>
-                    <td className="max-w-36 truncate px-3 py-3 text-muted-foreground">{device.holder || "—"}</td>
+                    <td className="max-w-36 truncate px-3 py-3 text-muted-foreground" title={device.holder}>{device.holder || "—"}</td>
                     <td className="px-3 py-3 text-right">
                       <Button
                         type="button"
@@ -282,10 +291,10 @@ export default function Equipment() {
                 ))}
               </tbody>
             </table>
-            {fleet.loaded && rows.length === 0 && (
+            {fleet.loaded && !fleet.error && rows.length === 0 && (
               <p className="px-4 py-10 text-center text-sm text-muted-foreground">Ничего не найдено.</p>
             )}
-            {!fleet.loaded && <p className="px-4 py-10 text-center text-sm text-muted-foreground">Загрузка…</p>}
+            {!fleet.loaded && !fleet.error && <p className="px-4 py-10 text-center text-sm text-muted-foreground">Загрузка…</p>}
           </div>
         </section>
       </div>
@@ -301,7 +310,7 @@ export default function Equipment() {
           <AlertDialogFooter>
             <AlertDialogCancel>Отмена</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-[hsl(var(--st-debt))] text-white hover:bg-[hsl(var(--st-debt)/0.85)]"
+              className="bg-destructive text-white hover:bg-destructive/90"
               onClick={(event) => {
                 event.preventDefault();
                 void deleteDevice();

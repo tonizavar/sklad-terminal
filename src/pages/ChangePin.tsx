@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
-import { ScanLine } from "lucide-react";
+import { AccessLayout } from "@/components/Brand";
 import { trpc } from "@/providers/trpc";
 import { useSession } from "@/lib/session";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 export default function ChangePin() {
   const navigate = useNavigate();
   const { profile, setAuth } = useSession();
-  const changePin = trpc.auth.changePin.useMutation();
+  const changePin = trpc.auth.changePin.useMutation({ networkMode: "always" });
 
   const [newPin, setNewPin] = useState("");
   const [pinRepeat, setPinRepeat] = useState("");
@@ -21,6 +21,7 @@ export default function ChangePin() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     setMessage(null);
+    if (!navigator.onLine) { setMessage("Для смены PIN нужен интернет."); return; }
     if (newPin !== pinRepeat) {
       setMessage("PIN не совпадает. Введите одинаковый код дважды.");
       return;
@@ -39,12 +40,7 @@ export default function ChangePin() {
   }
 
   return (
-    <div className="login-page flex min-h-dvh items-center justify-center bg-background p-4">
-      <div className="login-card w-full max-w-sm">
-        <div className="login-brand">
-          <ScanLine size={26} strokeWidth={1.7} aria-hidden />
-          <span><strong>Склад</strong><small>Терминал сканеров</small></span>
-        </div>
+    <AccessLayout>
         <div className="mb-6">
           <div className="micro-label mb-2">Безопасность</div>
           <h1 className="text-2xl font-bold tracking-tight">Придумайте новый PIN</h1>
@@ -52,7 +48,7 @@ export default function ChangePin() {
             Вы вошли с временным кодом. Задайте свой PIN — от 6 до 12 цифр.
           </p>
         </div>
-        <form onSubmit={submit} className="space-y-4">
+        <form onSubmit={submit} className="access-form">
           <div className="space-y-1.5">
             <Label htmlFor="newPin" className="micro-label">Новый PIN</Label>
             <Input
@@ -94,7 +90,6 @@ export default function ChangePin() {
             {changePin.isPending ? "Сохранение…" : "Сохранить и войти"}
           </Button>
         </form>
-      </div>
-    </div>
+    </AccessLayout>
   );
 }

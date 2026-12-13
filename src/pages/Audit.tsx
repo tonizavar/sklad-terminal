@@ -2,6 +2,8 @@ import { useState } from "react";
 import { trpc } from "@/providers/trpc";
 import { reportPeriod, formatDateTime } from "@/lib/terminal";
 import { Button } from "@/components/ui/button";
+import { PeriodFields } from "@/components/PeriodFields";
+import { useReportRange } from "@/hooks/useReportRange";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -27,18 +29,14 @@ const ACTION_LABELS: Record<string, string> = {
   backup_download: "Скачивание копии",
   backup_delete: "Удаление копии",
   report_export: "Экспорт отчёта",
+  debts_export: "Экспорт должников",
   fleet_export: "Экспорт парка",
   print_act: "Печать акта",
 };
 
-function isoLocal(d: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
 export default function Audit() {
-  const [from, setFrom] = useState(() => isoLocal(new Date(Date.now() - 24 * 3600 * 1000)));
-  const [to, setTo] = useState(() => isoLocal(new Date(Date.now() + 60_000)));
+  const [range, setRange] = useReportRange();
+  const { from, to } = range;
   const [employee, setEmployee] = useState("");
   const [pages, setPages] = useState<number[]>([]);
 
@@ -57,15 +55,8 @@ export default function Audit() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="space-y-1.5">
-          <Label htmlFor="from" className="micro-label">С</Label>
-          <Input id="from" type="datetime-local" value={from} onChange={(e) => { setFrom(e.target.value); setPages([]); }} className="h-11 font-mono" />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="to" className="micro-label">По</Label>
-          <Input id="to" type="datetime-local" value={to} onChange={(e) => { setTo(e.target.value); setPages([]); }} className="h-11 font-mono" />
-        </div>
+      <div className="period-bar flex flex-wrap items-end gap-3">
+        <PeriodFields range={range} onChange={(value) => { setRange(value); setPages([]); }} />
         <div className="space-y-1.5">
           <Label htmlFor="employee" className="micro-label">Сотрудник</Label>
           <Input
@@ -118,7 +109,8 @@ export default function Audit() {
             {rows.length === 0 && (
               <tr>
                 <td colSpan={5} className="px-3 py-10 text-center text-sm text-muted-foreground">
-                  {query.isLoading ? "Загрузка…" : "Событий за период нет."}
+                  {period.error ? "Проверьте границы периода." : query.isError || query.isPaused ? "Не удалось загрузить журнал." :
+                    query.isLoading ? "Загрузка…" : "Событий за период нет."}
                 </td>
               </tr>
             )}

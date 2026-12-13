@@ -56,6 +56,7 @@ export default function Backups() {
                 size={b.size}
                 onDelete={async () => {
                   try {
+                    if (!window.confirm(`Удалить резервную копию «${b.name}»? Это действие нельзя отменить.`)) return;
                     await remove.mutateAsync({ name: b.name });
                     toast.success("Копия удалена");
                     await utils.backups.list.invalidate();
@@ -65,7 +66,12 @@ export default function Backups() {
                 }}
               />
             ))}
-            {list.data?.length === 0 && (
+            {(list.isLoading || list.isError || list.isPaused) && (
+              <tr><td colSpan={4} className="p-5 text-center text-muted-foreground" role="status">
+                {list.isLoading ? "Загрузка…" : "Не удалось загрузить резервные копии."}
+              </td></tr>
+            )}
+            {list.data?.length === 0 && !list.isError && !list.isPaused && (
               <tr>
                 <td colSpan={4} className="px-3 py-10 text-center text-sm text-muted-foreground">
                   Копий пока нет. Создайте первый снимок.

@@ -1,0 +1,5 @@
+# These files are copied or embedded verbatim by Vite.
+index.html text eol=lf
+scripts/service-worker.js text eol=lf
+public/manifest.webmanifest text eol=lf
+public/fonts/*.txt text eol=lf

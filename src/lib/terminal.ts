@@ -40,7 +40,7 @@ export function formatTime(iso: string | Date | null | undefined): string {
   if (!iso) return "—";
   const d = typeof iso === "string" ? new Date(iso) : iso;
   if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleString("ru-RU", { timeZone: "Europe/Moscow", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
 export function formatDateTime(iso: string | Date | null | undefined): string {
@@ -48,6 +48,7 @@ export function formatDateTime(iso: string | Date | null | undefined): string {
   const d = typeof iso === "string" ? new Date(iso) : iso;
   if (Number.isNaN(d.getTime())) return "—";
   return d.toLocaleString("ru-RU", {
+    timeZone: "Europe/Moscow",
     day: "2-digit",
     month: "2-digit",
     year: "2-digit",
@@ -77,7 +78,7 @@ export function currentShift(now: Date): "День" | "Ночь" {
 /** Приводит смену к «День»/«Ночь» — старые записи хранили «Дневная»/«Ночная». */
 export function normalizeShift(s: string): "День" | "Ночь" | null {
   const v = s.trim().toLowerCase();
-  if (v.startsWith("ден") || v === "day") return "День";
+  if (v.startsWith("ден") || v.startsWith("днев") || v === "day") return "День";
   if (v.startsWith("ноч") || v === "night") return "Ночь";
   return null;
 }
@@ -122,9 +123,23 @@ export function downloadText(filename: string, content: string, mime = "text/csv
   URL.revokeObjectURL(url);
 }
 
+/** Часы в полях datetime-local соответствуют сменам поста (МСК, UTC+3). */
+export function moscowInput(time: number) {
+  return new Date(time + 3 * 3600000).toISOString().slice(0, 16);
+}
+
+export function shiftPeriod(now: Date, previous: boolean) {
+  // 04:00 и 16:00 МСК соответствуют 01:00 и 13:00 UTC.
+  const length = 12 * 3600000;
+  const start = Math.floor((now.getTime() - 3600000) / length) * length + 3600000;
+  return previous
+    ? { from: moscowInput(start - length), to: moscowInput(start) }
+    : { from: moscowInput(start), to: moscowInput(now.getTime() + 60000) };
+}
+
 export function reportPeriod(from: string, to: string) {
-  const start = new Date(from);
-  const end = new Date(to);
+  const start = new Date(from + ":00+03:00");
+  const end = new Date(to + ":00+03:00");
   const duration = end.getTime() - start.getTime();
   if (!Number.isFinite(duration)) return { error: "Укажите начало и конец периода." };
   if (duration <= 0) return { error: "Конец периода должен быть позже начала." };

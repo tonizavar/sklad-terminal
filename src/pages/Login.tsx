@@ -1,28 +1,36 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { trpc } from "@/providers/trpc";
 import { getTerminalId, useSession } from "@/lib/session";
 import { fromRussianKeyboardLayout } from "@/lib/terminal";
+import { AccessLayout } from "@/components/Brand";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ArrowRight, ScanLine } from "lucide-react";
+import { ArrowRight, IdCard, Eye, EyeOff, KeyRound, ScanBarcode } from "lucide-react";
 
 export default function Login() {
   const navigate = useNavigate();
   const { setAuth } = useSession();
-  const login = trpc.auth.login.useMutation();
-
+  const login = trpc.auth.login.useMutation({ networkMode: "always" });
   const [employeeId, setEmployeeId] = useState("");
+  const pinRef = useRef<HTMLInputElement>(null);
   const [pin, setPin] = useState("");
+  const [visible, setVisible] = useState(false);
+  const [help, setHelp] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (login.isPending) return;
+    if (!navigator.onLine) {
+      setMessage("Для входа нужен интернет. Проверьте подключение.");
+      return;
+    }
     setMessage(null);
-    const terminalId = getTerminalId();
+    setVisible(false);
     try {
-      const res = await login.mutateAsync({ employeeId, pin, terminalId });
+      const res = await login.mutateAsync({ employeeId, pin, terminalId: getTerminalId() });
       if (res.status === "locked") {
         setMessage("Слишком много неверных попыток. Подождите 15 минут.");
         return;
@@ -35,72 +43,58 @@ export default function Login() {
       navigate("/", { replace: true });
     } catch {
       setMessage("Нет связи с сервером. Проверьте сеть.");
+    } finally {
+      login.reset();
     }
   }
 
   return (
-    <div className="login-page depot-login">
-      <div className="depot-cover">
-        <p className="depot-title">Складской<br /><em>терминал</em></p>
-      </div>
-      <div className="login-card">
-        <div className="login-brand">
-          <ScanLine size={26} strokeWidth={1.7} aria-hidden />
-          <span><strong>Рабочий пост</strong></span>
-        </div>
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold tracking-tight">Кто работает за постом?</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Отсканируйте бейдж или введите ID сотрудника и PIN.</p>
-        </div>
-
-        <form onSubmit={submit} className="space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="employeeId" className="micro-label">ID сотрудника</Label>
-            <Input
-              id="employeeId"
-              value={employeeId}
+    <AccessLayout>
+      <div className="access-kicker"><IdCard size={18} aria-hidden /> Доступ сотрудника</div>
+      <h1>Вход на пост</h1>
+      <p className="access-lead">Отсканируйте бейдж или введите ID вручную.</p>
+      <form onSubmit={submit} className="access-form">
+        <div>
+          <Label htmlFor="employeeId">ID сотрудника</Label>
+          <div className="access-input">
+            <ScanBarcode size={21} aria-hidden />
+            <Input id="employeeId" value={employeeId} autoFocus autoComplete="username"
               onChange={(e) => setEmployeeId(fromRussianKeyboardLayout(e.target.value).toUpperCase())}
-              autoFocus
-              autoComplete="username"
-              placeholder="Например, IVANOV"
-              className="h-12 font-mono text-lg uppercase"
-              required
-              minLength={2}
-              maxLength={45}
-            />
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || e.nativeEvent.isComposing || !e.currentTarget.validity.valid) return;
+                e.preventDefault();
+                pinRef.current?.focus();
+                pinRef.current?.select();
+              }}
+              placeholder="Например, IVANOV" required minLength={2} maxLength={45}
+              pattern={String.raw`[A-Z0-9_.\x2D]{2,45}`} title="Латинские буквы, цифры, точка, дефис или подчёркивание"
+              enterKeyHint="next" spellCheck={false} />
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="pin" className="micro-label">PIN</Label>
-            <Input
-              id="pin"
-              type="password"
-              inputMode="numeric"
-              autoComplete="current-password"
-              value={pin}
-              onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 12))}
-              placeholder="6–12 цифр"
-              className="h-12 font-mono text-lg tracking-[0.3em]"
-              required
-              minLength={6}
-              maxLength={12}
-            />
+        </div>
+        <div>
+          <div className="access-label">
+            <Label htmlFor="pin">PIN</Label>
+            <button type="button" className="access-help" aria-expanded={help} aria-controls="pin-help"
+              onClick={() => setHelp(!help)}>Забыли PIN?</button>
           </div>
-          {message && (
-            <p className="border border-[hsl(var(--st-debt)/0.4)] bg-[hsl(var(--st-debt)/0.08)] px-3 py-2 text-sm text-[hsl(var(--st-debt))]">
-              {message}
-            </p>
-          )}
-          <Button type="submit" disabled={login.isPending} className="h-12 w-full text-base font-semibold">
-            {login.isPending ? "Проверка…" : "Войти"}
-            <ArrowRight size={18} aria-hidden />
-          </Button>
-        </form>
-        <Link to="/register" className="mt-4 inline-block text-sm underline">Регистрация</Link>
-        <p className="mt-2 text-sm text-muted-foreground">Забыли PIN? Администратор выдаст временный код.</p>
-        <p className="mt-6 text-xs text-muted-foreground">
-          Сессия действует 12 часов. Пост: <span className="font-mono">{getTerminalId().slice(0, 13)}…</span>
-        </p>
-      </div>
-    </div>
+          <div className="access-input">
+            <KeyRound size={19} aria-hidden />
+            <Input id="pin" ref={pinRef} type={visible ? "text" : "password"} inputMode="numeric"
+              autoComplete="current-password" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 12))}
+              placeholder="6–12 цифр" required minLength={6} maxLength={12} enterKeyHint="go" />
+            <button aria-label={visible ? "Скрыть PIN" : "Показать PIN"} type="button" className="pin-eye"
+              onClick={() => setVisible(!visible)}>
+              {visible ? <EyeOff size={19} /> : <Eye size={19} />}
+            </button>
+          </div>
+          <p id="pin-help" className="access-guidance" hidden={!help}>Обратитесь к администратору за временным кодом. После входа задайте новый PIN.</p>
+        </div>
+        {message && <p className="access-error" role="alert">{message}</p>}
+        <Button type="submit" disabled={login.isPending}>
+          {login.isPending ? "Проверка…" : "Войти"} <ArrowRight size={20} aria-hidden />
+        </Button>
+      </form>
+      <p className="access-link">Впервые на посту? <Link to="/register">Регистрация</Link></p>
+    </AccessLayout>
   );
 }

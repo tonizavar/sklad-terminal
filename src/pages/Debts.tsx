@@ -4,7 +4,6 @@ import { trpc } from "@/providers/trpc";
 import { DEBT_HOURS, downloadText, elapsedLabel, formatDateTime, toCsv } from "@/lib/terminal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
 import { useSession } from "@/lib/session";
 import { useOperationQueue } from "@/lib/operationQueue";
 import { useFleet, type FleetDevice } from "@/hooks/useFleet";
@@ -29,31 +28,29 @@ export default function Debts() {
   const operationQueue = useOperationQueue();
   const [returning, setReturning] = useState<string | null>(null);
   // Перерисовка раз в 30 секунд, чтобы «На руках» и порог шли вперёд между обновлениями.
-  const [, setTick] = useState(0);
+  const [clock, setClock] = useState(() => Date.now());
   useEffect(() => {
-    const t = setInterval(() => setTick((v) => v + 1), 30000);
+    const t = setInterval(() => setClock(Date.now()), 30000);
     return () => clearInterval(t);
   }, []);
 
-  // «Сейчас» от серверного времени ответа + ход локальных часов — без калибровки поста.
+  // Серверное время идёт и между опросами, пока нет нового ответа.
   const elapsedNow = useMemo(() => {
-    if (!debts.data?.serverTime) return new Date();
-    return new Date(new Date(debts.data.serverTime).getTime() + (Date.now() - debts.dataUpdatedAt));
-  }, [debts.data, debts.dataUpdatedAt]);
-
-  // Должники — на руках дольше порога по серверному времени (issued_at старых записей
-  // записан часами постов и может быть «в будущем», поэтому порог здесь, а не в SQL).
+    if (!debts.data?.serverTime) return serverNow();
+    const sinceSync = Math.max(0, clock - debts.dataUpdatedAt);
+    return new Date(Date.parse(debts.data.serverTime) + sinceSync);
+  }, [debts.data, debts.dataUpdatedAt, serverNow, clock]);
+  const unavailable = debts.isError || debts.isPaused || operationQueue.offline;
   const rows = useMemo(() => {
     const q = search.trim().toUpperCase();
-    return (debts.data?.rows ?? []).filter((d) => {
-      // Локальная приёмка сразу убирает строку, не дожидаясь повторного запроса должников.
-      const local = fleet.bySerial.get(d.serial);
-      if (local && local.status !== "issued") return false;
-      const holder = local?.holder ?? d.holder;
-      const issuedAt = local?.issuedAt ?? d.issuedAt;
-      if (!issuedAt) return false;
-      if (elapsedNow.getTime() - new Date(issuedAt).getTime() <= DEBT_HOURS * 3600 * 1000) return false;
-      return !q || d.serial.toUpperCase().includes(q) || holder.toUpperCase().includes(q);
+    return (debts.data?.rows ?? []).flatMap((record) => {
+      // Для поиска, вывода, выгрузки и приёмки берём одну и ту же выдачу.
+      const local = fleet.bySerial.get(record.serial);
+      if (local && (local.status !== "issued" || local.deletedAt)) return [];
+      const row = local ?? record;
+      if (!row.issuedAt || elapsedNow.getTime() - new Date(row.issuedAt).getTime() <= DEBT_HOURS * 3600000) return [];
+      if (q && !row.serial.toUpperCase().includes(q) && !row.holder.toUpperCase().includes(q)) return [];
+      return [{ ...row, issuedAt: new Date(row.issuedAt).toISOString() }];
     });
   }, [debts.data, search, elapsedNow, fleet.bySerial]);
 
@@ -111,38 +108,36 @@ export default function Debts() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="debts-toolbar">
         <div>
-          <h1 className="text-lg font-bold">Реестр должников</h1>
+          <h1>Реестр должников
+            <span className="debt-count" data-alert={!unavailable && rows.length > 0}>
+              {debts.data ? rows.length : "—"}
+            </span>
+          </h1>
           <p className="text-sm text-muted-foreground">
             Сканеры на руках дольше {DEBT_HOURS} часов. Обновление каждые 30 секунд.
           </p>
         </div>
-        <span
-          className={cn(
-            "border px-3 py-1.5 font-mono text-lg font-semibold tabular-nums",
-            rows.length > 0
-              ? "border-[hsl(var(--st-debt)/0.5)] text-[hsl(var(--st-debt))]"
-              : "border-[hsl(var(--st-free)/0.5)] text-[hsl(var(--st-free))]",
-          )}
-        >
-          {rows.length}
-        </span>
         <Input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Поиск: серийный, получатель"
-          className="h-11 max-w-xs font-mono"
+          placeholder="Номер или получатель"
+          className="h-11 max-w-xs"
           aria-label="Поиск по должникам"
         />
         {profile?.role === "owner" && (
-          <Button onClick={exportCsv} variant="secondary" disabled={rows.length === 0} className="ml-auto h-11">
+          <Button onClick={exportCsv} variant="secondary" disabled={rows.length === 0} className="h-11">
             Выгрузить CSV
           </Button>
         )}
       </div>
 
-      <div className="overflow-auto border border-border">
+      {unavailable && <div role="alert" className="load-warning">
+        <span>Не удалось обновить список должников.{debts.data && " Показаны последние доступные данные."}</span>
+        <Button type="button" variant="outline" onClick={() => void debts.refetch()}>Повторить</Button>
+      </div>}
+      <div className="overflow-auto border border-border debt-table">
         <table className="w-full border-collapse text-sm">
           <thead className="sticky top-0 bg-card">
             <tr className="text-left">
@@ -160,7 +155,10 @@ export default function Debts() {
               <tr key={d.serial} className="border-b border-border/50">
                 <td className="px-3 py-2.5 font-mono font-medium">{d.serial}</td>
                 <td className="hidden px-3 py-2.5 text-muted-foreground md:table-cell">{d.model || "—"}</td>
-                <td className="px-3 py-2.5 font-semibold">{d.holder}</td>
+                <td className="px-3 py-2.5 font-semibold">
+                  {d.holder}
+                  <span className="debt-serial-mobile">{d.serial}</span>
+                </td>
                 <td className="hidden px-3 py-2.5 sm:table-cell">{d.shift}</td>
                 <td className="hidden px-3 py-2.5 font-mono text-xs text-muted-foreground md:table-cell">
                   {d.issuedAt ? formatDateTime(d.issuedAt) : "—"}
@@ -172,10 +170,10 @@ export default function Debts() {
                   <Button
                     size="sm"
                     className="operation-submit-return h-10 min-w-24"
-                    disabled={returning !== null}
+                    disabled={returning !== null || !fleet.loaded || !fleet.bySerial.has(d.serial)}
                     onClick={() => {
                       const device = fleet.bySerial.get(d.serial);
-                      if (device) returnDevice(device);
+                      if (device?.status === "issued" && !device.deletedAt && device.holder === d.holder) returnDevice(device);
                       else {
                         toast.warning("Обновляю данные сканера");
                         void fleet.refetch();
@@ -190,7 +188,8 @@ export default function Debts() {
             {rows.length === 0 && (
               <tr>
                 <td colSpan={7} className="px-3 py-10 text-center text-sm text-muted-foreground">
-                  {debts.isLoading ? "Загрузка…" : "Должников нет — все сканеры сданы вовремя."}
+                  {unavailable ? "Проверьте подключение к сети." : debts.isLoading ? "Загрузка…" :
+                    search.trim() ? "По вашему запросу ничего не найдено." : "Просроченных выдач нет."}
                 </td>
               </tr>
             )}
@@ -229,7 +228,7 @@ export default function Debts() {
               ))}
               {violationRows.length === 0 && (
                 <tr><td colSpan={5} className="px-3 py-8 text-center text-sm text-muted-foreground">
-                  {violations.isLoading ? "Загрузка…" : violations.isError ? "Не удалось загрузить историю. Обновите страницу." : search ? "По запросу нарушений не найдено." : "Нарушений пока не зафиксировано."}
+                  {violations.isLoading ? "Загрузка…" : violations.isError || violations.isPaused ? "Не удалось загрузить историю. Проверьте подключение." : search ? "По запросу нарушений не найдено." : "Нарушений пока не зафиксировано."}
                 </td></tr>
               )}
             </tbody>

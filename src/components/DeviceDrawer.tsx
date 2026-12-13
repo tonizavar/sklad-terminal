@@ -13,11 +13,13 @@ export function DeviceDrawer({
   isOwner,
   onClose,
   onAction,
+  actionsDisabled,
 }: {
   device: FleetDevice | null;
   now: Date;
   isOwner: boolean;
   onClose: () => void;
+  actionsDisabled: boolean;
   onAction: (device: FleetDevice, action: DrawerAction) => void;
 }) {
   const history = trpc.devices.history.useQuery(
@@ -80,6 +82,7 @@ export function DeviceDrawer({
           )}
         </dl>
 
+        {actionsDisabled ? <p className="operation-warning" role="status">Для нового действия завершите или отмените текущую операцию на посту.</p> :
         <div className="mt-5 grid grid-cols-2 gap-2">
           {device.status === "free" && (
             <>
@@ -110,11 +113,14 @@ export function DeviceDrawer({
               Удалить можно только свободный сканер.
             </p>
           )}
-        </div>
+        </div>}
 
         <h3 className="micro-label mb-2 mt-6">История устройства</h3>
         {history.isLoading && <p className="text-sm text-muted-foreground">Загрузка…</p>}
-        {history.data && history.data.length === 0 && (
+        {(history.isError || history.isPaused) && (
+          <p role="status" className="text-sm text-muted-foreground">История недоступна. Проверьте подключение.</p>
+        )}
+        {!history.isError && !history.isPaused && history.data?.length === 0 && (
           <p className="text-sm text-muted-foreground">Операций ещё не было.</p>
         )}
         <ol className="space-y-2">

@@ -1,4 +1,4 @@
-import { useMemo, useState, type Ref } from "react";
+import { useId, useMemo, useState, type Ref } from "react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
@@ -27,13 +27,24 @@ export function HolderInput({
   onEnter?: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [hi, setHi] = useState(-1);
+  const [highlighted, setHighlighted] = useState<string | null>(null);
+  const listId = useId();
 
   const q = value.trim().toLowerCase();
   const filtered = useMemo(() => {
     if (!q) return [];
     return options.filter((o) => o.toLowerCase().includes(q) && o.toLowerCase() !== q).slice(0, 6);
   }, [q, options]);
+  const expanded = open && filtered.length > 0;
+  const hi = expanded && highlighted ? filtered.indexOf(highlighted) : -1;
+  function close() {
+    setOpen(false);
+    setHighlighted(null);
+  }
+  function choose(name: string) {
+    onChange(name);
+    close();
+  }
   const chipList = useMemo(() => options.slice(0, chips), [options, chips]);
 
   return (
@@ -45,24 +56,27 @@ export function HolderInput({
           value={value}
           onChange={(e) => {
             onChange(e.target.value);
-            setHi(-1);
+            setHighlighted(null);
             setOpen(true);
           }}
           onFocus={() => setOpen(true)}
-          onBlur={() => setTimeout(() => setOpen(false), 150)}
+          onBlur={close}
           onKeyDown={(e) => {
-            if (e.key === "ArrowDown") {
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === "Escape" && expanded) {
               e.preventDefault();
-              setHi((h) => Math.min(h + 1, filtered.length - 1));
-            } else if (e.key === "ArrowUp") {
+              close();
+            } else if (filtered.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
               e.preventDefault();
-              setHi((h) => Math.max(h - 1, -1));
-            } else if (e.key === "Enter" && hi >= 0 && filtered[hi]) {
+              setOpen(true);
+              const index = e.key === "ArrowDown" ? Math.min(hi + 1, filtered.length - 1)
+                : hi < 0 ? filtered.length - 1 : hi - 1;
+              setHighlighted(filtered[index] ?? null);
+            } else if (e.key === "Enter" && hi >= 0) {
               e.preventDefault();
-              onChange(filtered[hi]);
-              setHi(-1);
-              setOpen(false);
+              choose(filtered[hi]);
             } else if (e.key === "Enter" && onEnter) {
+              e.preventDefault();
               onEnter();
             }
           }}
@@ -71,29 +85,23 @@ export function HolderInput({
           maxLength={200}
           autoComplete="off"
           role="combobox"
-          aria-expanded={open && filtered.length > 0}
+          aria-expanded={expanded}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={hi >= 0 ? `${listId}-${hi}` : undefined}
           aria-label="Получатель"
         />
-        {open && filtered.length > 0 && (
-          <ul className="absolute z-20 mt-1 w-full border border-border bg-popover shadow-md" role="listbox">
-            {filtered.map((o, i) => (
-              <li key={o} role="option" aria-selected={i === hi}>
-                <button
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    onChange(o);
-                    setHi(-1);
-                    setOpen(false);
-                  }}
-                  className={cn("w-full px-3 py-2 text-left text-sm hover:bg-accent", i === hi && "bg-accent")}
-                >
-                  {o}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <ul id={listId} role="listbox" aria-label="Подсказки получателей" hidden={!expanded}
+            className="absolute z-20 mt-1 w-full border border-border bg-popover shadow-md">
+          {expanded && filtered.map((name, i) => (
+            <li key={name} id={`${listId}-${i}`} role="option" aria-selected={i === hi}
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => choose(name)}
+                className={cn("cursor-pointer px-3 py-2 text-sm hover:bg-accent", i === hi && "bg-accent")}>
+              {name}
+            </li>
+          ))}
+        </ul>
       </div>
       {chipList.length > 0 && (
         <div className="flex flex-wrap gap-1.5" aria-label="Недавние получатели">
@@ -101,7 +109,7 @@ export function HolderInput({
             <button
               key={o}
               type="button"
-              onClick={() => onChange(o)}
+              onClick={() => choose(o)}
               className={cn(
                 "border px-2 py-1 text-xs transition-colors",
                 o === value.trim()

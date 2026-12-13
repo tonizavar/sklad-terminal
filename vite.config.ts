@@ -33,7 +33,10 @@ export default defineConfig({
       generateBundle(_options, bundle) {
         this.emitFile({ type: "asset", fileName: "build-id.txt", source: buildId });
         const staticFiles = [
-          "index.html", "depot-dusk.webp", "manifest.webmanifest", "icon-192.png",
+          "index.html", "dock-at-dusk.webp", "dock-panorama.webp", "manifest.webmanifest",
+          "icon-192.png", "icon-512.png", "icon-maskable-512.png",
+          "fonts/onest-cyrillic.woff2", "fonts/onest-latin.woff2",
+          "fonts/jetbrains-mono-cyrillic.woff2", "fonts/jetbrains-mono-latin.woff2",
           ...Object.keys(bundle).filter((file) => /\.(?:js|css)$/.test(file)),
         ];
         const worker = readFileSync(path.join(__dirname, "scripts/service-worker.js"), "utf8")
@@ -56,6 +59,9 @@ export default defineConfig({
     },
   },
   envDir: path.resolve(__dirname),
+  // Многострочные CSS-строки библиотек попадают в JS для Pages.
+  // Экранированные переводы строк сохраняют их содержимое при переносе между ОС.
+  esbuild: { supported: { "template-literal": false } },
   build: {
     outDir: path.resolve(__dirname, "dist/public"),
     emptyOutDir: true,
@@ -63,6 +69,7 @@ export default defineConfig({
       output: {
         manualChunks: {
           react: ["react", "react-dom", "react-router"],
+          controls: ["@radix-ui/react-dropdown-menu", "@radix-ui/react-dialog", "@radix-ui/react-alert-dialog"],
           query: ["@tanstack/react-query", "@trpc/react-query", "@trpc/client"],
         },
       },

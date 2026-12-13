@@ -1,21 +1,20 @@
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { trpc } from "@/providers/trpc";
-import { reportPeriod, downloadText, formatDateTime, toCsv } from "@/lib/terminal";
+import { useSession } from "@/lib/session";
+import { currentShift, DEBT_HOURS, reportPeriod, downloadText, formatDateTime, toCsv } from "@/lib/terminal";
 import { Button } from "@/components/ui/button";
+import { PeriodFields } from "@/components/PeriodFields";
+import { useReportRange } from "@/hooks/useReportRange";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { STATUS_STYLE } from "@/lib/terminal";
 import { cn } from "@/lib/utils";
 
-function isoLocal(d: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
 export default function Reports() {
-  const [from, setFrom] = useState(() => isoLocal(new Date(Date.now() - 24 * 3600 * 1000)));
-  const [to, setTo] = useState(() => isoLocal(new Date(Date.now() + 60_000)));
+  const { clockOffset } = useSession();
+  const [range, setRange] = useReportRange();
+  const { from, to } = range;
   const [serialFilter, setSerialFilter] = useState("");
 
   const period = reportPeriod(from, to);
@@ -25,7 +24,7 @@ export default function Reports() {
     serial: serialFilter.trim() || undefined,
     limit: 1000,
   }, { enabled: !period.error });
-  const fleet = trpc.reports.fleet.useQuery();
+  const fleet = trpc.reports.fleet.useQuery(undefined, { refetchInterval: 60_000 });
   const preferences = trpc.reports.modelPreferences.useQuery();
   const holderUsage = trpc.reports.holderUsage.useQuery();
   const [holderSearch, setHolderSearch] = useState("");
@@ -33,30 +32,36 @@ export default function Reports() {
   const record = trpc.reports.recordAction.useMutation();
 
   const rows = useMemo(() => query.data ?? [], [query.data]);
+  const now = fleet.dataUpdatedAt + clockOffset;
   const analytics = useMemo(() => {
     const issues = rows.filter((m) => m.action.startsWith("Выдача") || m.action.startsWith("Замена: выдан"));
     const issued = (fleet.data ?? []).filter((d) => d.status === "issued" && d.issuedAt);
-    const now = fleet.dataUpdatedAt;
     const averageHours = issued.length
       ? issued.reduce((sum, d) => sum + Math.max(0, now - new Date(d.issuedAt!).getTime()) / 3600000, 0) / issued.length
       : 0;
     const debtors = issued
-      .filter((d) => now - new Date(d.issuedAt!).getTime() > 14 * 3600000)
+      .filter((d) => now - new Date(d.issuedAt!).getTime() > DEBT_HOURS * 3600000)
       .sort((a, b) => new Date(a.issuedAt!).getTime() - new Date(b.issuedAt!).getTime())
       .slice(0, 5);
     const repairs = new Map<string, number>();
     for (const m of rows.filter((m) => m.action.startsWith("В ремонт"))) {
       repairs.set(m.serial, (repairs.get(m.serial) ?? 0) + 1);
     }
+    const day = issues.filter((m) => {
+      if (m.action.endsWith("· День")) return true;
+      if (m.action.endsWith("· Ночь")) return false;
+      // Строки замены и старые движения не содержат названия смены.
+      return currentShift(new Date(m.occurredAt)) === "День";
+    }).length;
     return {
-      day: issues.filter((m) => m.action.includes("· День")).length,
-      night: issues.filter((m) => m.action.includes("· Ночь")).length,
+      day,
+      night: issues.length - day,
       averageHours,
-      debtorCount: issued.filter((d) => now - new Date(d.issuedAt!).getTime() > 14 * 3600000).length,
+      debtorCount: issued.filter((d) => now - new Date(d.issuedAt!).getTime() > DEBT_HOURS * 3600000).length,
       debtors,
       repairs: [...repairs.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5),
     };
-  }, [rows, fleet.data, fleet.dataUpdatedAt]);
+  }, [rows, fleet.data, now]);
   const preferenceRows = useMemo(() => {
     const query = preferenceSearch.trim().toLowerCase();
     return (preferences.data ?? []).filter((row) => !query || row.holder.toLowerCase().includes(query));
@@ -67,7 +72,9 @@ export default function Reports() {
       (row) => !q || row.displayName.toLowerCase().includes(q) || row.employeeId.toLowerCase().includes(q),
     );
   }, [holderUsage.data, holderSearch]);
-  const neverIssued = holderRows.filter((row) => row.issues === 0);
+  const unavailable = !!period.error || query.isError || query.isPaused;
+  const fleetUnavailable = fleet.isError || fleet.isPaused;
+  const neverIssued = holderUsage.data?.filter((row) => row.issues === 0);
 
   function exportCsv() {
     const csv = toCsv([
@@ -107,12 +114,112 @@ export default function Reports() {
 
   return (
     <div className="space-y-4">
+      <div className="period-bar flex flex-wrap items-end gap-3">
+        <PeriodFields range={range} onChange={setRange} />
+        <div className="space-y-1.5">
+          <Label htmlFor="serialFilter" className="micro-label">Серийный №</Label>
+          <Input
+            id="serialFilter"
+            value={serialFilter}
+            onChange={(e) => setSerialFilter(e.target.value.toUpperCase())}
+            placeholder="Все"
+            className="h-11 w-44 font-mono uppercase"
+          />
+        </div>
+        <Button onClick={exportCsv} disabled={rows.length === 0 || unavailable} className="h-11">Экспорт CSV</Button>
+        <Button onClick={exportFleet} variant="secondary" disabled={!fleet.data || fleetUnavailable || fleet.data.length === 0} className="h-11">
+          Парк в CSV
+        </Button>
+        {rows.length === 1000 && <p className="text-sm">Показаны последние 1000 движений. Для полного экспорта сократите период.</p>}
+        {period.error && <p role="status" className="text-sm">{period.error}</p>}
+        {(query.isError || query.isPaused) && <p className="load-warning" role="alert">Не удалось загрузить движения за период.</p>}
+      </div>
+
+      <section aria-label="Краткая аналитика" className="grid gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-border bg-card p-4">
+          <div className="micro-label">Выдачи за период</div>
+          <div className="mt-2 text-2xl font-semibold">{unavailable || !query.data ? "—" : analytics.day + analytics.night}</div>
+          {!unavailable && query.data && <p className="mt-1 text-sm text-muted-foreground">День {analytics.day} · Ночь {analytics.night}</p>}
+        </div>
+        <div className="rounded-xl border border-border bg-card p-4">
+          <div className="micro-label">Среднее время на руках</div>
+          <div className="mt-2 text-2xl font-semibold">{fleetUnavailable || !fleet.data ? "—" : `${analytics.averageHours.toFixed(1)} ч`}</div>
+          <p className="mt-1 text-sm text-muted-foreground">По текущим выданным сканерам</p>
+        </div>
+        <div className="rounded-xl border border-border bg-card p-4">
+          <div className="micro-label">Должники сейчас</div>
+          <div className="mt-2 text-2xl font-semibold text-[hsl(var(--st-debt))]">{fleetUnavailable || !fleet.data ? "—" : analytics.debtorCount}</div>
+          <p className="mt-1 text-sm text-muted-foreground">Больше 14 часов на руках</p>
+        </div>
+      </section>
+
+      <div className="grid gap-3 lg:grid-cols-2">
+        <section className="rounded-xl border border-border bg-card p-4" aria-label="Текущие должники">
+          <h2 className="font-semibold">Дольше всех на руках</h2>
+          <div className="mt-3 space-y-2 text-sm">
+            {analytics.debtors.map((d) => (
+              <div key={d.serial} className="flex justify-between gap-3">
+                <span className="min-w-0 truncate">{d.holder}</span>
+                <span className="shrink-0 font-mono text-xs text-muted-foreground">{d.serial}</span>
+              </div>
+            ))}
+            {analytics.debtors.length === 0 && <p className="text-muted-foreground">{fleetUnavailable ? "Не удалось загрузить парк." : fleet.isLoading ? "Загрузка…" : "Просроченных сканеров нет."}</p>}
+          </div>
+        </section>
+        <section className="rounded-xl border border-border bg-card p-4" aria-label="Частые ремонты">
+          <h2 className="font-semibold">Частые ремонты за период</h2>
+          <div className="mt-3 space-y-2 text-sm">
+            {analytics.repairs.map(([serial, count]) => (
+              <div key={serial} className="flex justify-between gap-3">
+                <span className="font-mono text-xs">{serial}</span>
+                <span className="font-semibold">{count}</span>
+              </div>
+            ))}
+            {analytics.repairs.length === 0 && <p className="text-muted-foreground">{unavailable ? "Данные недоступны." : query.isLoading ? "Загрузка…" : "За выбранный период ремонтов нет."}</p>}
+          </div>
+        </section>
+      </div>
+
+      <div className="report-movements overflow-auto border border-border" role="region" aria-label="Движения за период" tabIndex={0}>
+        <table className="w-full border-collapse text-sm">
+          <thead className="sticky top-0 bg-card">
+            <tr className="text-left">
+              <th className="micro-label border-b border-border px-3 py-2">Время</th>
+              <th className="micro-label border-b border-border px-3 py-2">Серийный №</th>
+              <th className="micro-label border-b border-border px-3 py-2">Действие</th>
+              <th className="micro-label hidden border-b border-border px-3 py-2 md:table-cell">Получатель</th>
+              <th className="micro-label hidden border-b border-border px-3 py-2 md:table-cell">Оператор</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((m) => (
+              <tr key={m.id} className="border-b border-border/50">
+                <td className="px-3 py-2 font-mono text-xs text-muted-foreground">{formatDateTime(m.occurredAt)}</td>
+                <td className="px-3 py-2 font-mono">{m.serial}</td>
+                <td className="px-3 py-2">{m.action}</td>
+                <td className="hidden px-3 py-2 md:table-cell">{m.worker || "—"}</td>
+                <td className="hidden px-3 py-2 text-muted-foreground md:table-cell">
+                  {m.operatorName || m.operatorEmployeeId || "—"}
+                </td>
+              </tr>
+            ))}
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={5} className={cn("px-3 py-10 text-center text-sm text-muted-foreground")}>
+                  {unavailable ? "Данные за период недоступны." : query.isLoading ? "Загрузка…" : "За выбранный период операций нет."}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
       <section aria-label="Статистика по сотрудникам" className="rounded-xl border border-border bg-card">
         <div className="flex flex-wrap items-center justify-between gap-3 p-4">
           <div>
             <h2 className="font-semibold">Кто сколько раз брал оборудование</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Всего сотрудников: {holderUsage.data?.length ?? "…"} · Не брали ничего: {neverIssued.length}
+              Всего сотрудников: {holderUsage.data?.length ?? "…"} · Не брали ничего: {neverIssued?.length ?? "…"}
             </p>
           </div>
           <Input
@@ -158,30 +265,12 @@ export default function Reports() {
               {holderRows.length === 0 && (
                 <tr>
                   <td colSpan={4} className="px-4 py-10 text-center text-sm text-muted-foreground">
-                    {holderUsage.isLoading ? "Считаю статистику…" : "Сотрудники не найдены."}
+                    {holderUsage.isLoading ? "Считаю статистику…" : holderUsage.isError || holderUsage.isPaused ? "Не удалось получить статистику." : "Сотрудники не найдены."}
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
-        </div>
-      </section>
-
-      <section aria-label="Краткая аналитика" className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-border bg-card p-4">
-          <div className="micro-label">Выдачи за период</div>
-          <div className="mt-2 text-2xl font-semibold">{analytics.day + analytics.night}</div>
-          <p className="mt-1 text-sm text-muted-foreground">День: {analytics.day} · Ночь: {analytics.night}</p>
-        </div>
-        <div className="rounded-xl border border-border bg-card p-4">
-          <div className="micro-label">Среднее время на руках</div>
-          <div className="mt-2 text-2xl font-semibold">{analytics.averageHours.toFixed(1)} ч</div>
-          <p className="mt-1 text-sm text-muted-foreground">По текущим выданным сканерам</p>
-        </div>
-        <div className="rounded-xl border border-border bg-card p-4">
-          <div className="micro-label">Должники сейчас</div>
-          <div className="mt-2 text-2xl font-semibold text-[hsl(var(--st-debt))]">{analytics.debtorCount}</div>
-          <p className="mt-1 text-sm text-muted-foreground">Больше 14 часов на руках</p>
         </div>
       </section>
 
@@ -238,7 +327,7 @@ export default function Reports() {
               {preferenceRows.length === 0 && (
                 <tr>
                   <td colSpan={5} className="px-4 py-10 text-center text-sm text-muted-foreground">
-                    {preferences.isLoading ? "Считаю статистику…" : preferenceSearch ? "Сотрудник не найден." : "Выдач пока нет."}
+                    {preferences.isLoading ? "Считаю статистику…" : preferences.isError || preferences.isPaused ? "Не удалось получить статистику." : preferenceSearch ? "Сотрудник не найден." : "Выдач пока нет."}
                   </td>
                 </tr>
               )}
@@ -247,93 +336,6 @@ export default function Reports() {
         </div>
       </section>
 
-      <div className="grid gap-3 lg:grid-cols-2">
-        <section className="rounded-xl border border-border bg-card p-4" aria-label="Текущие должники">
-          <h2 className="font-semibold">Дольше всех на руках</h2>
-          <div className="mt-3 space-y-2 text-sm">
-            {analytics.debtors.map((d) => (
-              <div key={d.serial} className="flex justify-between gap-3">
-                <span className="min-w-0 truncate">{d.holder}</span>
-                <span className="shrink-0 font-mono text-xs text-muted-foreground">{d.serial}</span>
-              </div>
-            ))}
-            {analytics.debtors.length === 0 && <p className="text-muted-foreground">Просроченных сканеров нет.</p>}
-          </div>
-        </section>
-        <section className="rounded-xl border border-border bg-card p-4" aria-label="Частые ремонты">
-          <h2 className="font-semibold">Частые ремонты за период</h2>
-          <div className="mt-3 space-y-2 text-sm">
-            {analytics.repairs.map(([serial, count]) => (
-              <div key={serial} className="flex justify-between gap-3">
-                <span className="font-mono text-xs">{serial}</span>
-                <span className="font-semibold">{count}</span>
-              </div>
-            ))}
-            {analytics.repairs.length === 0 && <p className="text-muted-foreground">За выбранный период ремонтов нет.</p>}
-          </div>
-        </section>
-      </div>
-
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="space-y-1.5">
-          <Label htmlFor="from" className="micro-label">С</Label>
-          <Input id="from" type="datetime-local" value={from} onChange={(e) => setFrom(e.target.value)} className="h-11 font-mono" />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="to" className="micro-label">По</Label>
-          <Input id="to" type="datetime-local" value={to} onChange={(e) => setTo(e.target.value)} className="h-11 font-mono" />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="serialFilter" className="micro-label">Серийный №</Label>
-          <Input
-            id="serialFilter"
-            value={serialFilter}
-            onChange={(e) => setSerialFilter(e.target.value.toUpperCase())}
-            placeholder="Все"
-            className="h-11 w-44 font-mono uppercase"
-          />
-        </div>
-        <Button onClick={exportCsv} disabled={rows.length === 0 || !!period.error} className="h-11">Экспорт CSV</Button>
-        <Button onClick={exportFleet} variant="secondary" disabled={!fleet.data || fleet.data.length === 0} className="h-11">
-          Парк в CSV
-        </Button>
-        {rows.length === 1000 && <p className="text-sm">Показаны последние 1000 движений. Для полного экспорта сократите период.</p>}
-        {period.error && <p role="status" className="text-sm">{period.error}</p>}
-      </div>
-
-      <div className="overflow-auto border border-border">
-        <table className="w-full border-collapse text-sm">
-          <thead className="sticky top-0 bg-card">
-            <tr className="text-left">
-              <th className="micro-label border-b border-border px-3 py-2">Время</th>
-              <th className="micro-label border-b border-border px-3 py-2">Серийный №</th>
-              <th className="micro-label border-b border-border px-3 py-2">Действие</th>
-              <th className="micro-label hidden border-b border-border px-3 py-2 md:table-cell">Получатель</th>
-              <th className="micro-label hidden border-b border-border px-3 py-2 md:table-cell">Оператор</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((m) => (
-              <tr key={m.id} className="border-b border-border/50">
-                <td className="px-3 py-2 font-mono text-xs text-muted-foreground">{formatDateTime(m.occurredAt)}</td>
-                <td className="px-3 py-2 font-mono">{m.serial}</td>
-                <td className="px-3 py-2">{m.action}</td>
-                <td className="hidden px-3 py-2 md:table-cell">{m.worker || "—"}</td>
-                <td className="hidden px-3 py-2 text-muted-foreground md:table-cell">
-                  {m.operatorName || m.operatorEmployeeId || "—"}
-                </td>
-              </tr>
-            ))}
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan={5} className={cn("px-3 py-10 text-center text-sm text-muted-foreground")}>
-                  {query.isLoading ? "Загрузка…" : "За выбранный период операций нет."}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
     </div>
   );
 }

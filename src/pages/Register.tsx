@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { AccessLayout } from "@/components/Brand";
 import { Link } from "react-router";
 import { trpc } from "@/providers/trpc";
 import { Input } from "@/components/ui/input";
@@ -7,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { fromRussianKeyboardLayout } from "@/lib/terminal";
 
 export default function Register() {
-  const request = trpc.registration.submit.useMutation();
+  const request = trpc.registration.submit.useMutation({ networkMode: "always" });
   const [employeeId, setEmployeeId] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [pin, setPin] = useState("");
@@ -17,6 +18,7 @@ export default function Register() {
   const digits = (value: string) => value.replace(/\D/g, "").slice(0, 12);
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (!navigator.onLine) { setMessage("Для отправки заявки нужен интернет."); return; }
     if (pin !== repeat) { setMessage("PIN не совпадает. Проверьте оба поля."); return; }
     setMessage("");
     try {
@@ -29,15 +31,14 @@ export default function Register() {
         ? error.message : "Не удалось отправить заявку. Проверьте ID и подключение.");
     } finally { request.reset(); }
   }
-  return <div className="login-page flex min-h-dvh items-center justify-center bg-background p-4">
-    <div className="login-card w-full max-w-sm">
-      <h1 className="mb-3 text-2xl font-bold">Регистрация сотрудника</h1>
+  return <AccessLayout>
+      <h1>Регистрация</h1>
       {sent ? <p role="status" className="mb-4 text-sm">
         Если ID ещё не зарегистрирован, заявка ждёт подтверждения администратора.
         После подтверждения войдите с PIN, который придумали. Если аккаунт уже есть, войдите как обычно.
       </p> : <>
-        <p className="mb-4 text-sm text-muted-foreground">Введите рабочий ID. Доступ появится после подтверждения администратора.</p>
-        <form onSubmit={submit} className="space-y-3">
+        <p className="access-lead">Укажите рабочий ID. Заявку подтвердит администратор.</p>
+        <form onSubmit={submit} className="access-form register-form">
           <div>
             <Label htmlFor="registerId">ID сотрудника</Label>
             <Input id="registerId" autoComplete="username" required minLength={2} maxLength={45}
@@ -58,11 +59,10 @@ export default function Register() {
             <Input id="registerRepeat" type="password" autoComplete="new-password" inputMode="numeric"
               required minLength={6} maxLength={12} value={repeat} onChange={(e) => setRepeat(digits(e.target.value))} />
           </div>
-          {message && <p role="alert" className="text-sm">{message}</p>}
+          {message && <p role="alert" className="access-error">{message}</p>}
           <Button type="submit" className="w-full" disabled={request.isPending}>Отправить заявку</Button>
         </form>
       </>}
-      <Link to="/login" className="mt-4 inline-block underline">Назад ко входу</Link>
-    </div>
-  </div>;
+      <p className="access-link"><Link to="/login">Назад ко входу</Link></p>
+  </AccessLayout>;
 }

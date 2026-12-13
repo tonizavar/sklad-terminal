@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { trpc } from "@/providers/trpc";
+import { useOperationQueue } from "@/lib/operationQueue";
 import { DEBT_HOURS } from "@/lib/terminal";
 
 /**
@@ -11,6 +12,7 @@ import { DEBT_HOURS } from "@/lib/terminal";
  */
 export function useDebtCount(enabled: boolean) {
   const utils = trpc.useUtils();
+  const { overlays } = useOperationQueue();
   const debts = trpc.reports.debts.useQuery(undefined, {
     enabled,
     refetchInterval: 60000,
@@ -23,16 +25,19 @@ export function useDebtCount(enabled: boolean) {
       const data = debts.data;
       if (!data) return;
       const now = new Date(data.serverTime).getTime() + (Date.now() - debts.dataUpdatedAt);
-      setCount(
-        data.rows.filter(
-          (d) => d.issuedAt && now - new Date(d.issuedAt).getTime() > DEBT_HOURS * 3600 * 1000,
-        ).length,
-      );
+      const issued = new Map(data.rows.map((d) => [d.serial, d.issuedAt ? new Date(d.issuedAt).getTime() : 0]));
+      for (const operation of overlays) {
+        for (const { serial, after } of operation.changes) {
+          if (after?.status === "issued" && after.issuedAt) issued.set(serial, Date.parse(after.issuedAt));
+          else issued.delete(serial);
+        }
+      }
+      setCount([...issued.values()].filter((time) => time && now - time > DEBT_HOURS * 3600 * 1000).length);
     };
     compute();
     const t = setInterval(compute, 30000);
     return () => clearInterval(t);
-  }, [debts.data, debts.dataUpdatedAt]);
+  }, [debts.data, debts.dataUpdatedAt, overlays]);
   useEffect(() => {
     if (!enabled) return;
     const onVisible = () => {

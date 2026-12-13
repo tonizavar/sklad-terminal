@@ -1,0 +1,102 @@
+/* На постах с небольшим экраном важные действия идут рядом с номером. */
+.debts-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 0 0 7px; }
+.debts-toolbar > div { margin-right: auto; }
+.debts-toolbar p { margin-top: 8px; }
+.debts-toolbar h1 { display: flex; align-items: center; gap: 12px; }
+.debt-count {
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 16px; letter-spacing: 0; min-width: 32px; height: 32px; padding: 0 8px;
+  color: #c4cfdb; background: #222b33; border-radius: 9px;
+}
+.debt-count[data-alert=true] { color: hsl(var(--st-debt)); background: hsl(var(--st-debt) / .12); }
+.debt-serial-mobile { display: none; }
+[data-section="backups"] td:first-child { width: 35%; }
+[data-section="people"] td:nth-child(2), [data-section="people"] td:nth-child(3) { white-space: nowrap; }
+[data-section="people"] h2 { overflow-wrap: anywhere; }
+[data-section="people"] td > div { overflow-wrap: anywhere; }
+[data-section="people"] [data-slot="button"][data-variant="ghost"]:disabled { opacity: .48; }
+[data-section="reports"] [role="region"]:focus-visible, .recent-list:focus-visible { outline-offset: -2px; }
+
+@media (max-width: 1000px) {
+  .debts-toolbar > div { width: 100%; }
+  .debts-toolbar input[data-slot] { flex: 1; max-width: 100%; }
+  .debts-toolbar { gap: 10px; }
+}
+@media (max-width: 767px) {
+  .debt-table tr > :first-child:not([colspan]) { display: none; }
+  .debt-serial-mobile { display: block; color: var(--subtle); font: 430 11px var(--mono); margin-top: 4px; }
+  .debt-table th:nth-child(6), .debt-table td:nth-child(6) { white-space: nowrap; }
+  .shell-main .debt-table td:nth-child(6) { font-size: 11px; }
+  .debt-table td:last-child button { min-width: 0; font-size: 12px; padding: 0 12px; }
+  .debts-toolbar input[data-slot]::placeholder { font-size: 13px; }
+  .debts-toolbar button[data-slot] { padding-inline: 12px; font-size: 12px; }
+  .debt-count { font-size: 14px; min-width: 25px; height: 25px; }
+  .equipment-search { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; }
+  .equipment-search > div { max-width: none; }
+  .equipment-search input::placeholder { font-size: 14px; }
+  [data-section="equipment"] .equipment-layout .equipment-table,
+  [data-section="backups"] table, [data-section="people"] table, [data-section="audit"] table,
+  [data-section="reports"] table { min-width: 0; }
+  :is(.equipment-table, .report-movements table, [data-section="backups"] table,
+    [data-section="people"] table, [data-section="audit"] table) thead {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  :is(.equipment-table, .report-movements table, [data-section="backups"] table,
+    [data-section="people"] table, [data-section="audit"] table) tbody { display: block; }
+  :is(.equipment-table, .report-movements table, [data-section="backups"] table,
+    [data-section="people"] table, [data-section="audit"] table) tbody tr {
+    display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: center;
+    gap: 8px 10px; padding: 15px 13px;
+  }
+  .shell-main:not([data-section="post"]) :is(.equipment-table, .report-movements table,
+    [data-section="backups"] table, [data-section="people"] table, [data-section="audit"] table) tbody td {
+    min-width: 0; padding: 0; line-height: 1.4;
+  }
+  :is(.report-movements table, [data-section="backups"] table,
+    [data-section="people"] table, [data-section="audit"] table) td[colspan] { grid-column: 1 / -1; }
+  .equipment-table td:first-child { grid-column: 1; grid-row: 1; }
+  .equipment-table td:nth-child(3) { grid-column: 2; grid-row: 1; text-align: right; }
+  .equipment-table td:nth-child(2) { grid-column: 1; grid-row: 2; font-weight: 500; }
+  .equipment-table td:nth-child(4) { grid-column: 1; grid-row: 3; white-space: normal; max-width: none; }
+  .equipment-table td:nth-child(5) { grid-column: 2; grid-row: 2 / span 2; }
+  .equipment-table td:last-child button { min-height: 40px; font-size: 12px; padding-inline: 6px; }
+  .equipment-table tr:first-child { border-top: 0; }
+  [data-section="people"] table tr { grid-template-columns: minmax(0, 1fr) auto; }
+  [data-section="people"] td:nth-child(1):not([colspan]) { grid-column: 1; grid-row: 1 / span 2; }
+  [data-section="people"] td:nth-child(2), [data-section="people"] td:nth-child(3) { grid-column: 2; text-align: right; }
+  [data-section="people"] td:nth-child(4) { grid-column: 1 / -1; }
+  [data-section="people"] td:nth-child(4) div:empty { display: none; }
+  [data-section="people"] table td button, [data-section="backups"] table td button {
+    background: #222831; min-height: 40px; padding-inline: 14px; font-size: 13px;
+  }
+  [data-section="backups"] td:first-child { grid-column: 1 / -1; width: 100%; max-width: none; white-space: normal; }
+  [data-section="backups"] td:nth-child(4) { grid-column: 1 / -1; }
+  [data-section="backups"] td:nth-child(4) > div { justify-content: start; gap: 9px; }
+  [data-section="audit"] td:first-child:not([colspan]) { grid-column: 1 / -1; }
+  [data-section="audit"] td:nth-child(2) { grid-column: 1; grid-row: 3; }
+  [data-section="audit"] td:nth-child(3) { grid-column: 1; grid-row: 2; font-weight: 600; }
+  [data-section="audit"] td:nth-child(5) { grid-row: 2; grid-column: 2; }
+  [data-section="reports"] .report-movements tr { grid-template-columns: minmax(0,1fr); gap: 6px; }
+  [data-section="reports"] .report-movements td:nth-child(2) { font-weight: 580; }
+  [data-section="reports"] .report-movements td:first-child { font-size: 12px; }
+  [data-section="reports"] [aria-labelledby="model-preferences-title"] th,
+  [data-section="reports"] [aria-labelledby="model-preferences-title"] td { padding-inline: 6px; }
+  [data-section="reports"] section td:first-child { min-width: 90px; }
+}
+
+@media (max-width: 450px) {
+  .debts-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 9px; }
+  .debts-toolbar > div, .debts-toolbar input:only-child, .debts-toolbar input:last-child { grid-column: 1 / -1; }
+  .shell-main .debt-table td:nth-child(3) { min-width: 103px; }
+  .debt-table button[data-slot] { font-size: 12px; }
+  .shell-main:not([data-section="post"]) .debt-table :is(td, th) { padding-inline: 7px; }
+  .shell-main:not([data-section="post"]) .debt-table :is(td, th):first-child { padding-left: 11px; }
+  .shell-main:not([data-section="post"]) .debt-table td:nth-child(6) { font-size: 11px; }
+}
+@media (max-width: 365px) {
+  .debts-toolbar input[data-slot] { grid-column: 1 / -1; }
+  .debt-table td:last-child button { padding-inline: 8px; }
+  .debt-serial-mobile { font-size: 10px; }
+  .shell-main:not([data-section="post"]) .debt-table :is(td, th) { padding-inline: 5px; }
+  [data-section="reports"] section td:first-child { min-width: 72px; }
+}
