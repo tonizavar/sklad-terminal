@@ -1,6 +1,6 @@
 const CACHE_PREFIX = `sklad-terminal:${self.registration.scope}:`;
-const CACHE = CACHE_PREFIX + "sklad-pages-terminal-warehouse-pages-20261213.1";
-const STATIC_FILES = ["index.html","dock-at-dusk.webp","dock-panorama.webp","manifest.webmanifest","icon-192.png","icon-512.png","icon-maskable-512.png","fonts/onest-cyrillic.woff2","fonts/onest-latin.woff2","fonts/jetbrains-mono-cyrillic.woff2","fonts/jetbrains-mono-latin.woff2","assets/index-DynxtjLI.css","assets/react-Cg0PVNuI.js","assets/controls-BYOQ6qO-.js","assets/query-D5xRX432.js","assets/index-DFBE26kV.js"];
+const CACHE = CACHE_PREFIX + "sklad-pages-terminal-warehouse-pages-20261213.2";
+const STATIC_FILES = ["index.html","dock-at-dusk.webp","dock-panorama.webp","manifest.webmanifest","icon-192.png","icon-512.png","icon-maskable-512.png","fonts/onest-cyrillic.woff2","fonts/onest-latin.woff2","fonts/jetbrains-mono-cyrillic.woff2","fonts/jetbrains-mono-latin.woff2","assets/index-CXLoBfpg.css","assets/react-B9bxLauI.js","assets/controls-D4yEy7Tm.js","assets/query-DrFZXtQY.js","assets/index-cVwaOELM.js"];
 const scope = new URL(self.registration.scope);
 const shell = new URL("index.html", scope).href;
 

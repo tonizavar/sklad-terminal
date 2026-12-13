@@ -55,7 +55,9 @@ async function synthetic(context, baseURL, options = {}) {
           data: { code: 'INTERNAL_SERVER_ERROR', httpStatus: 500, path: method } } } };
       }
       const values = {
-        'auth.session': { profile, serverTime: now },
+        'auth.session': options.loginResponse?.status === 'ok'
+          ? { profile: options.loginResponse.profile, serverTime: options.loginResponse.serverTime }
+          : { profile, serverTime: now },
         'auth.login': options.loginResponse ?? { status: 'ok', profile, serverTime: now, token: 'synthetic-token' },
         'auth.logout': { status: 'ok' },
         'auth.heartbeat': { serverTime: now },
@@ -63,9 +65,17 @@ async function synthetic(context, baseURL, options = {}) {
         'reports.debts': { rows: devices.filter(d => d.status === 'issued' && !d.deletedAt), serverTime: now },
         'reports.fleet': devices.filter(d => !d.deletedAt),
         'reports.movements': options.movements || [],
+        'operators.list': options.operators || [],
         'reports.holderViolations': { count: 0 },
         'backups.list': options.backups || [],
       };
+      if (method === 'reports.movements' && options.shiftRows) {
+        const input = JSON.parse(url.searchParams.get('input'));
+        const range = (input[methods.indexOf(method)] ?? input).json;
+        options.ranges?.push(range);
+        values[method] = options.shiftRows.filter(row => row.occurredAt >= range.from && row.occurredAt < range.to)
+          .sort((a, b) => b.id - a.id).slice(0, range.limit);
+      }
       if (method === 'devices.applyOperation') {
         const raw = request.postDataJSON();
         const operation = raw.json ?? raw[0]?.json;
@@ -247,8 +257,8 @@ test('выход офлайн закрывает пост, сохраняя оч
 });
 
 test('срок сеанса ограничивает работу и при пропаже сети', async ({ page, context, baseURL }) => {
-  const serverTime = '2026-12-11T09:00:00.000Z';
-  await startPost({ page, context, baseURL }, { serverTime, expiresAt: '2026-12-11T09:00:02.500Z' });
+  const serverTime = '2026-12-11T16:59:57.500Z';
+  await startPost({ page, context, baseURL }, { serverTime, expiresAt: '2026-12-11T17:00:00.000Z' });
   await context.setOffline(true);
   await expect(page.getByLabel('ID сотрудника')).toBeVisible({ timeout: 6500 });
   await expect(page.locator('.fleet-panel')).toHaveCount(0);
@@ -373,14 +383,16 @@ test.describe('автообновление сайта', () => {
     let documents = 0;
     page.on('request', r => { if (r.resourceType() === 'document') documents++; });
     await page.goto(terminal);
-    await expect(page.locator('.connection-badge')).toHaveAttribute('data-state', 'saved');
+    if (settings.session) await expect(page.locator('.connection-badge')).toHaveAttribute('data-state', 'saved');
+    else await expect(page.getByLabel('ID сотрудника')).toBeVisible();
     await expect(page.locator('.terminal-update')).toBeVisible();
     await page.waitForLoadState('networkidle');
     return { settings, documents: () => documents };
   }
 
   test('ждёт готовую сборку, обновляет в паузе один раз без цикла', async ({ page, context, baseURL }) => {
-    const { settings, documents } = await prepare({ page, context, baseURL }, { ready: false });
+    // Проверяем версию независимо от фонового heartbeat активного сеанса.
+    const { settings, documents } = await prepare({ page, context, baseURL }, { ready: false, session: false });
     await page.clock.runFor(31000);
     await expect.poll(() => settings.probes).toBe(1);
     expect(documents()).toBe(1);
@@ -390,7 +402,7 @@ test.describe('автообновление сайта', () => {
     expect(documents()).toBe(1);
     await page.clock.runFor(7000);
     await expect.poll(documents).toBe(2);
-    await expect(page.locator('#scanner-input-issue')).toBeVisible();
+    await expect(page.getByLabel('ID сотрудника')).toBeVisible();
     await expect(page.locator('.terminal-update')).toBeVisible();
     await page.clock.fastForward(65000);
     expect(documents()).toBe(2);
@@ -408,7 +420,9 @@ test.describe('автообновление сайта', () => {
     expect(documents()).toBe(1);
     await page.keyboard.press('Escape');
     await expect(input).toHaveValue('');
-    await page.clock.runFor(32000);
+    await page.clock.fastForward(27000);
+    await page.waitForLoadState('networkidle');
+    await page.clock.runFor(5000);
     await expect.poll(documents).toBe(2);
   });
 
@@ -879,4 +893,177 @@ test('возврат из ремонта требует подтверждени
   await expect(page.locator('#scanner-input-issue')).toBeFocused();
   await expect(row).toContainText('Свободен');
   expect(writes).toHaveLength(2);
+});
+
+test.describe('смена оператора', () => {
+  test.use({ timezoneId: 'America/New_York' });
+  const url = terminal + '#/reports?view=operators';
+  const base = Date.parse('2026-12-10T08:00:00+03:00');
+  const duration = 12 * 3600000;
+  const operators = ['Анна', 'Игорь', 'Валерий'].map((displayName, i) => ({
+    displayName, employeeId: 'OP' + (i + 1), role: 'operator', active: true, createdAt: '2025-01-01T00:00:00Z',
+  }));
+  function move(id, offset, worker, action = 'Выдача', op = 'OP1', serial = issued) {
+    return { id, worker, action, serial, operatorEmployeeId: op, occurredAt: new Date(base + offset).toISOString() };
+  }
+  const settings = { session: true, role: 'owner', serverTime: '2026-12-11T00:05:00.000Z', operators };
+
+  test('считает уникальных людей, замену и отмену за границей смены, выгружает CSV', async ({ context, page, baseURL }) => {
+    const shiftRows = [
+      move(1, -1, 'До смены'), move(2, 0, 'Иван  Петров'), move(3, 30000, ' иван ПЕТРОВ ', 'Возврат от Иван'),
+      move(4, 60000, 'Мария', 'Замена: сдан'), move(5, 60000, 'Мария', 'Замена: выдан вместо 1', 'OP1', another),
+      move(6, 75000, 'Мария', 'Выдача', 'OP2'), move(7, 80000, '', 'Ремонт завершён'),
+      move(8, duration - 1000, 'Отменённая'), move(9, duration + 2000, 'Отменённая', 'Отмена: Выдача'),
+      move(10, duration, 'Ночь'), move(11, duration + 5 * 3600000, 'После полуночи'),
+      move(12, 100000, 'Без автора', 'Выдача', null),
+    ];
+    await synthetic(context, baseURL, { ...settings, shiftRows });
+    await page.goto(terminal + '#/reports');
+    await page.getByRole('link', { name: 'Операторы по сменам' }).click();
+    await expect(page.getByRole('heading', { name: 'Ночная смена' })).toBeVisible();
+    await expect(page.getByLabel('Дата начала смены')).toHaveValue('2026-12-10');
+    await expect(page.locator('.ops-metric strong')).toHaveText(['2','2','0','0']);
+    await page.getByRole('button', { name: 'На смену назад' }).click();
+    await expect(page.locator('.ops-metric strong')).toHaveText(['2','2','1','1']);
+    await expect(page.locator('.ops-row .ops-count b')).toHaveText(['2','1']);
+    await expect(page.locator('.ops-row').first()).toContainText('Анна');
+    await expect(page.locator('.ops-note')).toContainText('Отменено операций — 1');
+    await expect(page.locator('.ops-note')).toContainText('Без ID оператора — 1');
+    await page.locator('.ops-row').first().click();
+    await expect(page.locator('.ops-people strong')).toHaveText(['Иван Петров', 'Мария']);
+    await page.locator('.ops-absent summary').click();
+    await expect(page.locator('.ops-absent li')).toContainText('Валерий');
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Скачать CSV' }).click();
+    const csv = await require('node:fs/promises').readFile(await (await download).path(), 'utf8');
+    expect(csv).toContain('2026-12-10;День;OP1;Анна;2;1;1;1');
+    expect(csv).not.toContain('Отменённая');
+    for (const width of [320, 390, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 850 });
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+    }
+  });
+
+  test('загружает 1205 операций по частям без потерь', async ({ context, page, baseURL }) => {
+    const ranges = [];
+    const shiftRows = Array.from({length: 1205}, (_, i) => move(i + 1, i * 32000, 'ID' + i));
+    await synthetic(context, baseURL, { ...settings, shiftRows, ranges });
+    await page.goto(url);
+    await page.getByRole('button', { name: 'На смену назад' }).click();
+    await expect(page.locator('.ops-metric strong')).toHaveText(['1205','1205','0','0']);
+    expect(ranges.filter(q => Date.parse(q.from) < base + duration).length).toBeGreaterThanOrEqual(3);
+  });
+
+  test('обновляется при смене дня на ночь и отличает ошибку от нуля', async ({ context, page, baseURL }) => {
+    const fail = [];
+    const shiftRows = [move(1, duration - 60000, 'День'), move(2, duration, 'Ночь', 'Возврат')];
+    await page.clock.install();
+    await synthetic(context, baseURL, { ...settings, serverTime: '2026-12-10T16:59:54.000Z', shiftRows, fail });
+    await page.goto(url);
+    await expect(page.locator('.ops-metric strong')).toHaveText(['1','1','0','0']);
+    await page.clock.fastForward(11000);
+    await expect(page.locator('.ops-metric strong')).toHaveText(['1','0','1','0']);
+    fail.push('reports.movements');
+    await page.clock.fastForward(16000);
+    await expect(page.getByText('Не удалось загрузить всю смену.', { exact: false })).toBeVisible();
+    await expect(page.locator('.ops-metric strong')).toHaveText(['—','—','—','—']);
+    await expect(page.locator('.ops-export')).toBeDisabled();
+    fail.pop();
+    await page.getByRole('button', { name: 'Повторить' }).click();
+    await expect(page.locator('.ops-metric strong')).toHaveText(['1','0','1','0']);
+  });
+
+  test('закрыта для оператора даже по прямой ссылке', async ({ context, page, baseURL }) => {
+    const requests = [];
+    await synthetic(context, baseURL, { session: true, requests });
+    await page.goto(url);
+    await expect(page.locator('#scanner-input-issue')).toBeVisible();
+    await expect(page.locator('.ops-shift')).toHaveCount(0);
+    expect(requests).not.toContain('operators.list');
+  });
+});
+
+test.describe('пересменка на общем посту', () => {
+  test.use({ timezoneId: 'America/New_York' });
+  for (const [label, end] of [['08:00', '2026-12-11T05:00:00Z'], ['20:00', '2026-12-11T17:00:00Z']]) {
+    test('выход в ' + label + ' МСК при недавнем входе, без ожидания ответа сервера', async ({ context, page, baseURL }) => {
+      const boundary = Date.parse(end);
+      const requests = [];
+      await page.clock.install();
+      await startPost({ context, page, baseURL }, {
+        serverTime: new Date(boundary - 8000).toISOString(),
+        expiresAt: new Date(boundary + 11 * 3600000).toISOString(), requests, fail: ['auth.logout'],
+      });
+      await page.locator('#scanner-input-issue').fill('12345');
+      await page.clock.fastForward(4000);
+      await expect(page.locator('#scanner-input-issue')).toHaveValue('12345');
+      await page.clock.fastForward(5000);
+      await expect(page.locator('#employeeId')).toHaveValue('');
+      await expect(page.locator('#pin')).toHaveValue('');
+      await expect(page.locator('#scanner-input-issue')).toHaveCount(0);
+      expect(await page.evaluate(() => localStorage.getItem('sklad.session'))).toBeNull();
+      await expect.poll(() => requests.filter(m => m === 'auth.logout').length).toBe(1);
+    });
+  }
+
+  test('сохранённый логин прошлой смены не открывает реестр даже после перезапуска', async ({ context, page, baseURL }) => {
+    const requests = [];
+    await synthetic(context, baseURL, { session: true, serverTime: '2026-12-10T17:01:00Z',
+      expiresAt: '2026-12-11T04:50:00Z', requests });
+    await page.goto(terminal);
+    await expect(page.locator('#employeeId')).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem('sklad.session'))).toBeNull();
+    expect(requests).not.toContain('devices.pull');
+  });
+
+  test('сброс без сети сохраняет очередь автора и не отдаёт её сменщику', async ({ context, page, baseURL }) => {
+    await page.clock.install();
+    const options = { session: true, serverTime: '2026-12-10T16:59:40Z', expiresAt: '2026-12-11T04:50:00Z' };
+    const writes = await synthetic(context, baseURL, options);
+    await page.goto(terminal);
+    await expect(page.locator('.connection-badge')).toHaveAttribute('data-state', 'saved');
+    await context.setOffline(true);
+    await scan(page, 'return', issued);
+    await page.getByRole('button', { name: 'Принять на склад' }).click();
+    await expect(page.locator('.operation-receipt')).toHaveAttribute('data-state', 'pending');
+    await page.clock.fastForward(21000);
+    await expect(page.locator('#employeeId')).toBeVisible();
+    const readQueue = () => page.evaluate(() => Object.entries(localStorage)
+      .filter(([k]) => k.startsWith('sklad.operationOutbox.v2.')).map(([,v]) => JSON.parse(v).employeeId));
+    expect(await readQueue()).toEqual(['QA01']);
+    await context.setOffline(false);
+    options.loginResponse = { status: 'ok', token: 'second-test-token', serverTime: '2026-12-10T17:01:00Z',
+      profile: { employeeId: 'QA02', displayName: 'Вторая смена', role: 'operator', sessionId: 'test-second',
+        terminalId: 'qa-terminal', expiresAt: '2026-12-11T05:01:00Z' } };
+    await page.locator('#employeeId').fill('QA02');
+    await page.locator('#pin').fill('123456');
+    await page.locator('#pin').press('Enter');
+    await expect(page.locator('.operator-meta')).toContainText('QA02');
+    await expect(page.locator('.connection-badge')).toHaveAttribute('data-state', 'saved');
+    expect(await readQueue()).toEqual(['QA01']);
+    expect(writes).toEqual([]);
+  });
+
+  test('при пробуждении старый сеанс блокируется до обработки первого нажатия', async ({ context, page, baseURL }) => {
+    await page.clock.install();
+    const writes = await startPost({ context, page, baseURL }, { serverTime: '2026-12-10T16:55:00Z',
+      expiresAt: '2026-12-11T04:40:00Z' });
+    await scan(page, 'return', issued);
+    await expect(page.getByRole('button', { name: 'Принять на склад' })).toBeVisible();
+    const clock = await page.evaluate(() => Date.now());
+    await page.clock.setSystemTime(new Date(clock + 10 * 60000));
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#employeeId')).toBeVisible();
+    expect(writes).toEqual([]);
+  });
+
+  test('владелец сохраняет доступ на границе смен до своего срока', async ({ context, page, baseURL }) => {
+    await page.clock.install();
+    await startPost({ context, page, baseURL }, { role: 'owner', serverTime: '2026-12-10T16:59:55Z',
+      expiresAt: '2026-12-10T17:00:25Z' });
+    await page.clock.fastForward(10000);
+    await expect(page.locator('#scanner-input-issue')).toBeVisible();
+    await page.clock.fastForward(22000);
+    await expect(page.locator('#employeeId')).toBeVisible();
+  });
 });

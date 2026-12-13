@@ -70,7 +70,9 @@ test('repair is explicit: repeating the repair form never releases the scanner',
 test('offline issue persists across reload, then sends with expected version',async({page})=>{
  const {backend,errors}=await setup(page);await login(page);backend.online=false;
  await page.locator('#issWorker').fill('TEST-WORKER');await page.locator('#issSn').fill('TEST-A');await page.locator('#btnIssue').click();await expect(page.locator('#mIssued')).toHaveText('1');await expect(page.locator('#syncDetail')).toContainText('ожидает: 1');
- backend.online=true;await page.reload();await expect(page.locator('#operatorPanel')).toBeHidden();await expect(page.locator('#syncDetail')).toContainText('ожидает: 0');expect(backend.devices.find(d=>d.serial==='TEST-A').holder).toBe('TEST-WORKER');expect(backend.operations[0].p_changes[0].before.version).toBe('initial');expect(errors).toEqual([]);
+ // Не даём старому документу отправить операцию за мгновение до выгрузки.
+ page.once('framenavigated',()=>{backend.online=true;});
+ await page.reload();await expect(page.locator('#operatorPanel')).toBeHidden();await expect(page.locator('#syncDetail')).toContainText('ожидает: 0');expect(backend.devices.find(d=>d.serial==='TEST-A').holder).toBe('TEST-WORKER');expect(backend.operations[0].p_changes[0].before.version).toBe('initial');expect(errors).toEqual([]);
 });
 test('remote conflict preserves local operation and prevents silent overwrite',async({page})=>{
  const {backend}=await setup(page);await login(page);backend.online=false;
