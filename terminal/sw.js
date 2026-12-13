@@ -1,6 +1,6 @@
 const CACHE_PREFIX = `sklad-terminal:${self.registration.scope}:`;
-const CACHE = CACHE_PREFIX + "sklad-pages-terminal-warehouse-pages-20261212.1";
-const STATIC_FILES = ["index.html","dock-at-dusk.webp","dock-panorama.webp","manifest.webmanifest","icon-192.png","icon-512.png","icon-maskable-512.png","fonts/onest-cyrillic.woff2","fonts/onest-latin.woff2","fonts/jetbrains-mono-cyrillic.woff2","fonts/jetbrains-mono-latin.woff2","assets/index-DynxtjLI.css","assets/react-Cg0PVNuI.js","assets/controls-BYOQ6qO-.js","assets/query-D5xRX432.js","assets/index-BS7cFHSZ.js"];
+const CACHE = CACHE_PREFIX + "sklad-pages-terminal-warehouse-pages-20261213.1";
+const STATIC_FILES = ["index.html","dock-at-dusk.webp","dock-panorama.webp","manifest.webmanifest","icon-192.png","icon-512.png","icon-maskable-512.png","fonts/onest-cyrillic.woff2","fonts/onest-latin.woff2","fonts/jetbrains-mono-cyrillic.woff2","fonts/jetbrains-mono-latin.woff2","assets/index-DynxtjLI.css","assets/react-Cg0PVNuI.js","assets/controls-BYOQ6qO-.js","assets/query-D5xRX432.js","assets/index-DFBE26kV.js"];
 const scope = new URL(self.registration.scope);
 const shell = new URL("index.html", scope).href;
 
@@ -10,6 +10,12 @@ self.addEventListener("install", (event) => {
     await cache.addAll(STATIC_FILES.map((file) =>
       new Request(new URL(file, scope), { cache: "reload" })
     ));
+    // Не активируем смешанную версию, если CDN ещё возвращает старый HTML.
+    const html = await (await cache.match(shell))?.text();
+    const version = CACHE.slice((CACHE_PREFIX + "sklad-pages-terminal-").length);
+    if (!html?.includes(`name="terminal-build" content="${version}"`)) {
+      throw new Error("Terminal HTML and worker versions differ");
+    }
     await self.skipWaiting();
   })());
 });
@@ -31,10 +37,11 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
 
   if (request.mode === "navigate" && !url.pathname.startsWith(new URL("api/", scope).pathname) && !url.pathname.startsWith(new URL("assets/", scope).pathname)) {
-    event.respondWith(fetch(request).catch(async () => {
-      const response = await (await caches.open(CACHE)).match(shell);
-      return response ?? Response.error();
-    }));
+    event.respondWith((async () => {
+      const response = await fetch(request, { cache: "no-store" }).catch(() => null);
+      if (response?.ok) return response;
+      return (await (await caches.open(CACHE)).match(shell)) ?? response ?? Response.error();
+    })());
     return;
   }
 

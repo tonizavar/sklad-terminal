@@ -28,6 +28,11 @@ async function synthetic(context, baseURL, options = {}) {
       if (options.update && url.pathname === terminal + 'build-id.txt') {
         return route.fulfill({ body: 'synthetic-next-release' });
       }
+      if (options.update && url.pathname === terminal + 'index.html') {
+        options.probes = (options.probes || 0) + 1;
+        const id = options.ready ? 'synthetic-next-release' : 'previous';
+        return route.fulfill({ contentType: 'text/html', body: '<meta name="terminal-build" content="' + id + '">' });
+      }
       return route.continue();
     }
     const headers = {
@@ -54,7 +59,7 @@ async function synthetic(context, baseURL, options = {}) {
         'auth.login': options.loginResponse ?? { status: 'ok', profile, serverTime: now, token: 'synthetic-token' },
         'auth.logout': { status: 'ok' },
         'auth.heartbeat': { serverTime: now },
-        'devices.pull': { full: true, cursor: devices.length, devices },
+        'devices.pull': { full: true, cursor: options.revision ?? devices.length, devices },
         'reports.debts': { rows: devices.filter(d => d.status === 'issued' && !d.deletedAt), serverTime: now },
         'reports.fleet': devices.filter(d => !d.deletedAt),
         'reports.movements': options.movements || [],
@@ -292,6 +297,143 @@ test('показатели фильтруют реестр, поиск пони�
   await expect(rows).toContainText(serial);
   await page.getByRole('button', { name: 'Очистить поиск', exact: true }).click();
   await expect(rows).toHaveCount(3);
+});
+
+test('синхронизация реестра и ленты с другим постом сохраняет скан без F5', async ({ context, page, baseURL }) => {
+  await page.clock.install();
+  const options = { session: true, devices: [scanner(issued)], movements: [], revision: 1 };
+  const writes = await synthetic(context, baseURL, options);
+  await page.goto(terminal);
+  const row = page.getByRole('row').filter({ hasText: issued });
+  await expect(row).toContainText('Свободен');
+  const field = page.locator('#scanner-input-issue');
+  await field.fill('87654');
+  options.devices[0] = scanner(issued, 'issued', { revision: 2, version: 'remote', holder: 'QA-REMOTE' });
+  options.revision = 2;
+  options.movements.push({ id: 2, occurredAt: new Date().toISOString(), serial: issued, action: 'Выдача на другом посту' });
+  await page.clock.fastForward(4500);
+  await expect(row).toContainText('QA-REMOTE');
+  await expect(page.locator('.recent-item')).toContainText('Выдача на другом посту');
+  await expect(field).toHaveValue('87654');
+  await expect(field).toBeFocused();
+  expect(writes).toEqual([]);
+});
+
+test('синхронизация двух постов после реальной команды приёмки на тестовом API', async ({ context, page, browser, baseURL }) => {
+  const devices = [scanner(issued, 'issued')];
+  const second = await browser.newContext({ baseURL });
+  try {
+    const observer = await second.newPage();
+    await observer.clock.install();
+    const writes = await startPost({ context, page, baseURL }, { devices });
+    const replicaWrites = await startPost({ context: second, page: observer, baseURL }, { devices });
+    const row = observer.getByRole('row').filter({ hasText: issued });
+    await expect(row).toContainText('QA-HOLDER');
+    await scan(page, 'return', issued);
+    await page.getByRole('button', { name: 'Принять на склад' }).click();
+    await expect.poll(() => writes.length).toBe(1);
+    await observer.clock.fastForward(4500);
+    await expect(row).toContainText('Свободен');
+    expect(replicaWrites).toEqual([]);
+  } finally {
+    await second.close();
+  }
+});
+
+test('синхронизация отчётов сохраняет заданный период и фильтр', async ({ context, page, baseURL }) => {
+  await page.clock.install();
+  const options = { session: true, role: 'owner', movements: [] };
+  await synthetic(context, baseURL, options);
+  await page.goto(terminal + '#/reports');
+  const input = page.locator('#serialFilter');
+  await input.fill(issued);
+  const end = page.locator('#to');
+  const initial = await end.inputValue();
+  await page.clock.fastForward(65000);
+  await expect(end).not.toHaveValue(initial);
+  await page.getByRole('button', { name: 'Прошлая смена' }).click();
+  const fixed = await end.inputValue();
+  await expect(page.getByText('За выбранный период операций нет.')).toBeVisible();
+  options.movements.push({ id: 1, occurredAt: new Date().toISOString(), serial: issued, action: 'Приём с другого поста' });
+  await page.clock.fastForward(65000);
+  await expect(page.getByText('Приём с другого поста')).toBeVisible();
+  await expect(end).toHaveValue(fixed);
+  await expect(input).toHaveValue(issued);
+});
+
+test.describe('автообновление сайта', () => {
+  // Отдаём отдельную синтетическую оболочку, реальный кэш проверяется ниже.
+  test.use({ serviceWorkers: 'block' });
+
+  async function prepare({ page, context, baseURL }, options = {}) {
+    const serverTime = '2026-12-13T04:20:04.000Z';
+    await page.clock.install({ time: new Date(serverTime) });
+    const settings = { session: true, serverTime, update: true, ready: true, ...options };
+    await synthetic(context, baseURL, settings);
+    let documents = 0;
+    page.on('request', r => { if (r.resourceType() === 'document') documents++; });
+    await page.goto(terminal);
+    await expect(page.locator('.connection-badge')).toHaveAttribute('data-state', 'saved');
+    await expect(page.locator('.terminal-update')).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    return { settings, documents: () => documents };
+  }
+
+  test('ждёт готовую сборку, обновляет в паузе один раз без цикла', async ({ page, context, baseURL }) => {
+    const { settings, documents } = await prepare({ page, context, baseURL }, { ready: false });
+    await page.clock.runFor(31000);
+    await expect.poll(() => settings.probes).toBe(1);
+    expect(documents()).toBe(1);
+    settings.ready = true;
+    await page.keyboard.press('Shift');
+    await page.clock.fastForward(25000);
+    expect(documents()).toBe(1);
+    await page.clock.runFor(7000);
+    await expect.poll(documents).toBe(2);
+    await expect(page.locator('#scanner-input-issue')).toBeVisible();
+    await expect(page.locator('.terminal-update')).toBeVisible();
+    await page.clock.fastForward(65000);
+    expect(documents()).toBe(2);
+  });
+
+  test('не теряет скан и открытое подтверждение, продолжает после отмены', async ({ page, context, baseURL }) => {
+    const { documents } = await prepare({ page, context, baseURL });
+    const input = page.locator('#scanner-input-return');
+    await input.fill(issued);
+    await page.clock.fastForward(32000);
+    await expect(input).toHaveValue(issued);
+    await input.press('Enter');
+    await page.clock.fastForward(32000);
+    await expect(page.getByRole('button', { name: 'Принять на склад' })).toBeVisible();
+    expect(documents()).toBe(1);
+    await page.keyboard.press('Escape');
+    await expect(input).toHaveValue('');
+    await page.clock.runFor(32000);
+    await expect.poll(documents).toBe(2);
+  });
+
+  test('не прерывает несинхронизированную приёмку без сети', async ({ page, context, baseURL }) => {
+    const { documents } = await prepare({ page, context, baseURL });
+    await context.setOffline(true);
+    await expect(page.locator('.connection-badge')).toHaveText('Нет сети');
+    await scan(page, 'return', issued);
+    await page.getByRole('button', { name: 'Принять на склад' }).click();
+    await expect(page.locator('.terminal-update button')).toBeDisabled();
+    await page.clock.fastForward(65000);
+    await expect(page.locator('.terminal-update button')).toBeDisabled();
+    expect(await page.evaluate(() => Object.keys(localStorage).some(k => k.startsWith('sklad.operationOutbox.v2.')))).toBe(true);
+    expect(documents()).toBe(1);
+  });
+
+  test('конфликт не перезагружает пост до сверки', async ({ page, context, baseURL }) => {
+    const { documents } = await prepare({ page, context, baseURL }, { conflict: true, role: 'owner' });
+    await scan(page, 'return', issued);
+    await page.getByRole('button', { name: 'Принять на склад' }).click();
+    await expect(page.locator('.terminal-update button')).toBeDisabled();
+    await page.clock.fastForward(65000);
+    await expect(page.getByRole('button', { name: 'Сверено' })).toBeVisible();
+    expect(documents()).toBe(1);
+  });
 });
 
 test('новая сборка не перезагружает введённый скан', async ({ page, context, baseURL }) => {
