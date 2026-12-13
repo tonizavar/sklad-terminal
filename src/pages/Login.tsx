@@ -52,7 +52,7 @@ export default function Login() {
     <AccessLayout>
       <div className="access-kicker"><IdCard size={18} aria-hidden /> Доступ сотрудника</div>
       <h1>Вход на пост</h1>
-      <p className="access-lead">Отсканируйте бейдж или введите ID вручную.</p>
+      <p className="access-lead">Отсканируйте бейдж или введите ID вручную. Смена оператора заканчивается в 08:00 или 20:00 МСК.</p>
       <form onSubmit={submit} className="access-form">
         <div>
           <Label htmlFor="employeeId">ID сотрудника</Label>

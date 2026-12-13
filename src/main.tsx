@@ -7,7 +7,7 @@ import './access.css'
 import './post.css'
 import './registry.css'
 import './management.css'
-import { TRPCProvider } from "@/providers/trpc"
+import { TRPCProvider } from "@/providers/TRPCProvider"
 import App from './App.tsx'
 
 localStorage.removeItem("sklad.design")

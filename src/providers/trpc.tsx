@@ -1,14 +1,13 @@
 import { createTRPCReact } from "@trpc/react-query";
 import { httpBatchLink, httpLink, splitLink } from "@trpc/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
 import superjson from "superjson";
 import type { AppRouter } from "../../server/router";
-import type { ReactNode } from "react";
 
 export const LAN_MODE = import.meta.env.VITE_TERMINAL_LAN === "1";
 export const trpc = createTRPCReact<AppRouter>();
 
-const queryClient = new QueryClient({
+export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       // Снижаем лишние запросы: данные считаются свежими 10 секунд,
@@ -45,7 +44,18 @@ const connection = {
   },
 } satisfies Parameters<typeof httpLink<AppRouter>>[0];
 
-const trpcClient = trpc.createClient({
+// Выход в конце смены идёт с прежним токеном даже при немедленном входе сменщика.
+export function revokeAtShiftEnd(token: string) {
+  const client = trpc.createClient({
+    links: [httpLink({
+      ...connection,
+      headers: () => LAN_MODE ? {} : { "x-operator-session": token },
+    })],
+  });
+  return client.auth.logout.mutate();
+}
+
+export const trpcClient = trpc.createClient({
   links: [
     splitLink({
       condition: (operation) => operation.type === "mutation",
@@ -54,13 +64,3 @@ const trpcClient = trpc.createClient({
     }),
   ],
 });
-
-export function TRPCProvider({ children }: { children: ReactNode }) {
-  return (
-    <trpc.Provider client={trpcClient} queryClient={queryClient}>
-      <QueryClientProvider client={queryClient}>
-        {children}
-      </QueryClientProvider>
-    </trpc.Provider>
-  );
-}

@@ -1,3 +1,7 @@
+import { Link, useSearchParams } from "react-router";
+import { ChartNoAxesCombined, UsersRound } from "lucide-react";
+import { OperatorShift } from "@/components/OperatorShift";
+import "../operator-shift.css";
 import { liveList, liveSummary } from "@/lib/liveQueries";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -13,6 +17,20 @@ import { STATUS_STYLE } from "@/lib/terminal";
 import { cn } from "@/lib/utils";
 
 export default function Reports() {
+  const [params] = useSearchParams();
+  const operators = params.get("view") === "operators";
+  return (
+    <>
+      <nav className="report-tabs" aria-label="Виды отчётов">
+        <Link to="/reports" aria-current={!operators ? "page" : undefined}><ChartNoAxesCombined size={17} />Общий отчёт</Link>
+        <Link to="/reports?view=operators" aria-current={operators ? "page" : undefined}><UsersRound size={17} />Операторы по сменам</Link>
+      </nav>
+      {operators ? <OperatorShift /> : <GeneralReport />}
+    </>
+  );
+}
+
+function GeneralReport() {
   const { clockOffset } = useSession();
   const [range, setRange, liveRange] = useReportRange();
   const { from, to } = range;

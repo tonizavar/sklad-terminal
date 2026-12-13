@@ -30,7 +30,7 @@ export function AccessLayout({ children }: { children: ReactNode }) {
         <div className="access-content">{children}</div>
         <div className="access-meta">
           <span><Monitor size={15} aria-hidden />{getTerminalId().slice(0, 13)}</span>
-          <span><Clock3 size={15} aria-hidden />Сеанс на 12 часов</span>
+          <span><Clock3 size={15} aria-hidden />До 12 часов</span>
         </div>
       </section>
     </main>
