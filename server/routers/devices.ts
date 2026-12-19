@@ -5,8 +5,8 @@ import { TRPCError } from "@trpc/server";
 import { createRouter } from "../middleware";
 import { operatorProcedure } from "../session";
 import { getDb } from "../queries/connection";
-import { auditEvents, counters, debtViolations, devices, movements, operations, revisionGuard } from "../../db/schema";
-import { scannerModelForSerial, scannerSerialError, MAX_DEVICE_OPERATION_SIZE, SERIAL_PATTERN, type ApplyResult, type DeviceState } from "../../contracts/types";
+import { auditEvents, counters, debtViolations, devices, movements, operations } from "../../db/schema";
+import { isArchivedBadge, scannerModelForSerial, scannerSerialError, MAX_DEVICE_OPERATION_SIZE, SERIAL_PATTERN, type ApplyResult, type DeviceState } from "../../contracts/types";
 
 const deviceStateSchema = z.object({
   serial: z.string().regex(SERIAL_PATTERN),
@@ -102,7 +102,6 @@ export const devicesRouter = createRouter({
       }),
     )
     .mutation(async ({ input, ctx }): Promise<ApplyResult> => {
-      const db = getDb();
       if (input.employeeId && input.employeeId !== ctx.session.employeeId) {
         throw new TRPCError({ code: "UNAUTHORIZED", message: "Войдите под учётной записью оператора этой операции." });
       }
@@ -141,11 +140,11 @@ export const devicesRouter = createRouter({
       }
       const payload = { changes: input.changes, terminal: input.terminalId, operator: ctx.session.employeeId };
 
-      for (let attempt = 0; attempt < 4; attempt++) {
-        const [[counter], [previous]] = await Promise.all([
-          db.select().from(counters).where(eq(counters.id, "device_revision")),
-          db.select().from(operations).where(eq(operations.id, input.id)).limit(1),
-        ]);
+      // Сверяем повтор, версии и текущего получателя под той же блокировкой,
+      // под которой записываем изменения и аудит на рабочем сервере.
+      return getDb().transaction(async (db) => {
+        await db.execute(sql`lock table sklad_terminal.counters in share row exclusive mode`);
+        const [previous] = await db.select().from(operations).where(eq(operations.id, input.id)).limit(1);
         if (previous) {
           if (previous.payload === null) {
             throw new TRPCError({ code: "CONFLICT", message: "Операция уже записана в архиве без исходных данных." });
@@ -156,13 +155,10 @@ export const devicesRouter = createRouter({
           return previous.result as ApplyResult;
         }
 
+        const [counter] = await db.select().from(counters).where(eq(counters.id, "device_revision"));
         const base = counter?.value ?? 0;
         const firstRevision = base + 1;
         const writes: { getSQL: () => ReturnType<typeof sql> }[] = [
-          db.insert(revisionGuard).values({
-            valid: sql`CASE WHEN COALESCE((SELECT value FROM sklad_terminal.counters WHERE id = 'device_revision'), 0) = ${base} THEN 1 ELSE 0 END`,
-          }),
-          db.delete(revisionGuard),
           db.insert(counters)
             .values({ id: "device_revision", value: base + input.changes.length })
             .onConflictDoUpdate({ target: counters.id, set: { value: base + input.changes.length } }),
@@ -197,8 +193,8 @@ export const devicesRouter = createRouter({
                 message: "Укажите сотрудника для выдачи сканера.",
               });
             }
-            const duplicates = await db
-              .select({ serial: devices.serial })
+            const matches = await db
+              .select({ serial: devices.serial, deletedAt: devices.deletedAt })
               .from(devices)
               .where(
                 or(
@@ -211,6 +207,7 @@ export const devicesRouter = createRouter({
                   ),
                 ),
               );
+            const duplicates = matches.filter((device) => !isArchivedBadge(device));
             if (serials.includes(holder) || duplicates.some((device) => device.serial === holder)) {
               throw new TRPCError({ code: "BAD_REQUEST", message: "Это номер сканера. Отсканируйте бейдж сотрудника." });
             }
@@ -369,22 +366,9 @@ export const devicesRouter = createRouter({
           result,
           operatorEmployeeId: ctx.session.employeeId,
         }));
-        try {
-          await db.transaction(async (tx) => {
-            await tx.execute(sql`lock table sklad_terminal.counters in share row exclusive mode`);
-            for (const write of writes) {
-              // Use the query builder's original SQL and typed parameter bindings.
-              await tx.execute(write.getSQL());
-            }
-          });
-          return result;
-        } catch (error) {
-          const cause = error instanceof Error ? error.cause : null;
-          if (!cause || typeof cause !== "object" || !("constraint" in cause) ||
-              cause.constraint !== "revision_guard_valid") throw error;
-        }
-      }
-      throw new TRPCError({ code: "CONFLICT", message: "Повторите операцию: состояние склада изменилось." });
+        for (const write of writes) await db.execute(write.getSQL());
+        return result;
+      });
     }),
 });
 

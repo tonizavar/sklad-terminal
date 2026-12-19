@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { Activity, ArrowDownToLine, ArrowUpRight, ArrowRight, Check, Clock3, Moon, ScanBarcode, Search, Sun, X, Zap } from "lucide-react";
-import { scannerModelForSerial, scannerSerialError, type DeviceChange, type DeviceState, type ScannerModel } from "@contracts/types";
+import { isArchivedBadge, scannerModelForSerial, scannerSerialError, type DeviceChange, type DeviceState, type ScannerModel } from "@contracts/types";
 
 type WorkMode = "issue" | "return";
 
@@ -333,17 +333,10 @@ export default function Terminal() {
     }
     lastScanRef.current = { serial, mode: nextMode, at: nowMs };
 
-    // 1. Точное совпадение серийного среди активных устройств.
+    // У действующего устройства всегда приоритет. Архивный ID ищем только среди получателей.
     const exact = fleet.bySerial.get(serial);
-    if (exact?.deletedAt) {
-      signal("error");
-      toast.error("Этот сканер удалён из базы", { description: "История устройства сохранена в журнале." });
-      return;
-    }
-    let device = exact;
-
-    // 2. Бейдж / ID сотрудника используется только в режиме приёмки.
-    if (!device && nextMode === "return") {
+    const archivedBadge = exact && isArchivedBadge(exact);
+    if (nextMode === "return" && (!exact || archivedBadge)) {
       const holderMatches = fleet.devices.filter(
         (d) => d.status === "issued" && normalizeScan(d.holder) === serial,
       );
@@ -355,6 +348,19 @@ export default function Terminal() {
         return;
       }
     }
+
+    // Не подменяем известный бейдж чужим устройством с похожим окончанием.
+    if (archivedBadge) {
+      signal("warn");
+      toast.warning(nextMode === "return" ? "На этот бейдж ничего не выдано" : "Сначала отсканируйте сканер, затем бейдж");
+      return;
+    }
+    if (exact?.deletedAt) {
+      signal("error");
+      toast.error("Этот сканер удалён из базы", { description: "История устройства сохранена в журнале." });
+      return;
+    }
+    let device = exact;
 
     // Окончание ищем только по короткому цифровому вводу, не по полному серийнику.
     if (!device && /^[0-9]{3,9}$/.test(serial)) {
@@ -424,7 +430,8 @@ export default function Terminal() {
     e?.preventDefault();
     if (mode.kind !== "issue" || !holder.trim()) return;
     const d = mode.device;
-    if (fleet.bySerial.has(normalizeScan(holder))) {
+    const matchingDevice = fleet.bySerial.get(normalizeScan(holder));
+    if (matchingDevice && !isArchivedBadge(matchingDevice)) {
       signal("warn");
       toast.warning("Это номер сканера. Отсканируйте бейдж сотрудника.");
       setHolder("");
