@@ -129,6 +129,97 @@ async function scan(page, field, code) {
   await input.press('Enter');
 }
 
+test.describe('бейджи, совпадающие с архивными записями', () => {
+  const badge = '0071359';
+  const archived = serial => scanner(serial, 'free', { deletedAt: new Date().toISOString() });
+
+  for (const [mode, code] of [['скан с Enter', badge], ['ручной ввод', '719283']]) {
+    test(mode + ' выдаёт выбранный сканер ровно один раз', async ({ context, page, baseURL }) => {
+      const writes = await startPost({ context, page, baseURL }, {
+        devices: [scanner(issued), archived(code), scanner('987' + code.padStart(7, '0'))],
+      });
+      await scan(page, 'issue', issued);
+      await expect(page.locator('#holder')).toBeFocused();
+      if (mode === 'скан с Enter') {
+        await page.keyboard.type(code);
+        await page.keyboard.press('Enter');
+      } else {
+        await page.locator('#holder').fill(' ' + code + ' ');
+        await page.getByRole('button', { name: 'Подтвердить выдачу' }).click();
+      }
+      await expect.poll(() => writes.length, { timeout: 2500 }).toBe(1);
+      expect(writes[0].changes).toHaveLength(1);
+      expect(writes[0].changes[0]).toMatchObject({ serial: issued, worker: code,
+        after: { serial: issued, status: 'issued', holder: code } });
+      await expect(page.locator('#scanner-input-issue')).toBeFocused();
+      await expect(page.getByText('Это номер сканера.', { exact: false })).toHaveCount(0);
+    });
+  }
+
+  test('приёмка по бейджу выбирает сотрудника, даже если у другого сканера такое окончание', async ({ context, page, baseURL }) => {
+    const writes = await startPost({ context, page, baseURL }, {
+      devices: [archived(badge), scanner(issued, 'issued', {holder: badge}), scanner('987' + badge, 'issued')],
+    });
+    await page.getByRole('button', { name: 'Быстрый приём' }).click();
+    await scan(page, 'return', badge);
+    await expect(page.locator('.operation-return .operation-serial')).toHaveText(issued);
+    expect(writes).toHaveLength(0);
+    await page.getByRole('button', { name: 'Принять на склад', exact: true }).click();
+    await expect.poll(() => writes.length).toBe(1);
+    expect(writes[0].changes[0]).toMatchObject({serial: issued, after:{status:'free'}});
+  });
+
+  test('бейдж без выдачи не подбирает чужой сканер по окончанию', async ({ context, page, baseURL }) => {
+    const writes = await startPost({ context, page, baseURL }, {
+      devices: [archived(badge), scanner('987' + badge, 'issued')],
+    });
+    await scan(page, 'return', badge);
+    await expect(page.getByText('На этот бейдж ничего не выдано')).toBeVisible();
+    await expect(page.locator('.operation-return')).toHaveCount(0);
+    await scan(page, 'issue', badge);
+    await expect(page.getByText('Сначала отсканируйте сканер, затем бейдж')).toBeVisible();
+    await expect(page.locator('#holder')).toHaveCount(0);
+    expect(writes).toHaveLength(0);
+  });
+
+  test('повторный скан устройства, действующий короткий номер и списанный Point не становятся получателями', async ({ context, page, baseURL }) => {
+    const retired = '9135780246';
+    const writes = await startPost({ context, page, baseURL }, {
+      devices: [scanner(issued), scanner(another), scanner(badge), archived(retired)],
+    });
+    await scan(page, 'issue', issued);
+    for (const serial of [issued, another, badge, retired]) {
+      await page.locator('#holder').fill(serial);
+      await page.keyboard.press('Enter');
+      await expect(page.locator('#holder')).toHaveValue('');
+      await expect(page.locator('#holder')).toBeFocused();
+      await expect(page.locator('.operation-issue .operation-serial')).toHaveText(issued);
+      expect(writes).toHaveLength(0);
+    }
+    await page.locator('#holder').fill('QA-REAL-HOLDER');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => writes.length).toBe(1);
+    expect(writes[0].changes[0].worker).toBe('QA-REAL-HOLDER');
+  });
+
+  test('бейдж с выданным сканером требует подтверждения замены и одного пакета', async ({ context, page, baseURL }) => {
+    const writes = await startPost({ context, page, baseURL }, {
+      devices: [archived(badge), scanner(issued, 'issued', { holder: badge }), scanner(another)],
+    });
+    await scan(page, 'issue', another);
+    await page.locator('#holder').fill(badge);
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('alertdialog');
+    await expect(dialog.getByRole('button', { name: 'Отмена' })).toBeFocused();
+    expect(writes).toHaveLength(0);
+    await dialog.getByRole('button', {name: 'Да, заменить'}).click();
+    await expect.poll(() => writes.length).toBe(1);
+    expect(writes[0].changes.map(c => [c.serial, c.after.status, c.after.holder])).toEqual([
+      [issued, 'free', ''], [another, 'issued', badge],
+    ]);
+  });
+});
+
 test('ошибка, поиск и отмена приёмки не стирают соседний скан', async ({ context, page, baseURL }) => {
   const writes = await startPost({ context, page, baseURL });
   const issue = page.locator('#scanner-input-issue');
