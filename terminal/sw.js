@@ -1,6 +1,6 @@
 const CACHE_PREFIX = `sklad-terminal:${self.registration.scope}:`;
-const CACHE = CACHE_PREFIX + "sklad-pages-terminal-warehouse-pages-20261229.3";
-const STATIC_FILES = ["index.html","dock-at-dusk.webp","manifest.webmanifest","icon-192.png","icon-512.png","icon-maskable-512.png","fonts/onest-cyrillic.woff2","fonts/onest-latin.woff2","fonts/jetbrains-mono-cyrillic.woff2","fonts/jetbrains-mono-latin.woff2","assets/index-D8Q555DD.css","assets/react-B9bxLauI.js","assets/controls-BWB_GaRF.js","assets/query-D-3BagAm.js","assets/index-YeL9-Y3_.js"];
+const CACHE = CACHE_PREFIX + "sklad-pages-terminal-warehouse-pages-20261229.4";
+const STATIC_FILES = ["index.html","dock-at-dusk.webp","manifest.webmanifest","icon-192.png","icon-512.png","icon-maskable-512.png","fonts/onest-cyrillic.woff2","fonts/onest-latin.woff2","fonts/jetbrains-mono-cyrillic.woff2","fonts/jetbrains-mono-latin.woff2","assets/index-BKQnutue.css","assets/react-B9bxLauI.js","assets/controls-BWB_GaRF.js","assets/query-D-3BagAm.js","assets/index-DgEa4xkg.js"];
 const scope = new URL(self.registration.scope);
 const shell = new URL("index.html", scope).href;
 
