@@ -8,6 +8,8 @@ import { auditEvents, debtViolations, devices, movements, operators } from "../.
 
 const DAY_MS = 24 * 3600 * 1000;
 const MAX_PERIOD_DAYS = 31;
+const DEBT_VIOLATION_SYNC_MS = 5 * 60_000;
+let lastDebtViolationSync = 0;
 
 const periodInput = z.object({
   from: z.string(),
@@ -104,18 +106,20 @@ export const reportsRouter = createRouter({
       holder: string;
       zebra: number;
       point: number;
+      meferi: number;
       lastIssuedAt: Date | null;
     }>();
     for (const row of rows) {
       const holder = row.worker.trim();
       const model = row.model?.trim().toLowerCase();
-      if (!holder || (model !== "zebra" && model !== "point")) continue;
+      if (!holder || (model !== "zebra" && model !== "point" && model !== "meferi")) continue;
       const key = holder.toUpperCase();
-      const entry = grouped.get(key) ?? { holder, zebra: 0, point: 0, lastIssuedAt: null };
+      const entry = grouped.get(key) ?? { holder, zebra: 0, point: 0, meferi: 0, lastIssuedAt: null };
       const undo = row.action.startsWith("Отмена:");
       const delta = undo ? -1 : 1;
       if (model === "zebra") entry.zebra += delta;
-      else entry.point += delta;
+      else if (model === "point") entry.point += delta;
+      else entry.meferi += delta;
       if (!undo && (!entry.lastIssuedAt || row.occurredAt > entry.lastIssuedAt)) {
         entry.lastIssuedAt = row.occurredAt;
       }
@@ -126,12 +130,20 @@ export const reportsRouter = createRouter({
       .map((entry) => {
         const zebra = Math.max(0, entry.zebra);
         const point = Math.max(0, entry.point);
+        const meferi = Math.max(0, entry.meferi);
+        const best = Math.max(zebra, point, meferi);
+        const leaders = [
+          zebra === best ? "Zebra" as const : null,
+          point === best ? "Point" as const : null,
+          meferi === best ? "Meferi" as const : null,
+        ].filter((item): item is "Zebra" | "Point" | "Meferi" => item !== null);
         return {
           ...entry,
           zebra,
           point,
-          total: zebra + point,
-          preferred: zebra > point ? "Zebra" as const : point > zebra ? "Point" as const : "Одинаково" as const,
+          meferi,
+          total: zebra + point + meferi,
+          preferred: leaders.length === 1 ? leaders[0] : "Одинаково" as const,
         };
       })
       .filter((entry) => entry.total > 0)
@@ -276,8 +288,12 @@ export const reportsRouter = createRouter({
       .orderBy(devices.issuedAt);
     const serverNow = new Date();
     const nowMs = serverNow.getTime();
-    if (rows.some((row) => row.issuedAt && nowMs - row.issuedAt.getTime() > 14 * 3600000)) {
-      // Один запрос на весь пост даже при большом числе просрочек.
+    if (
+      nowMs - lastDebtViolationSync >= DEBT_VIOLATION_SYNC_MS &&
+      rows.some((row) => row.issuedAt && nowMs - row.issuedAt.getTime() > 14 * 3600000)
+    ) {
+      lastDebtViolationSync = nowMs;
+      // Фиксируем нарушения не чаще раза в 5 минут, чтобы частый опрос постов не нагружал БД записью.
       await db.execute(sql`
         INSERT INTO sklad_terminal.debt_violations (violation_key, holder, holder_key, serial, issued_at, overdue_hours)
         SELECT serial || ':' || to_char(to_timestamp(issued_at / 1000.0) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),

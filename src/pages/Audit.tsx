@@ -12,6 +12,9 @@ const ACTION_LABELS: Record<string, string> = {
   login: "Вход",
   logout: "Выход",
   owner_setup: "Настройка создателя",
+  pin_changed: "Смена PIN",
+  registration_approved: "Одобрение заявки",
+  registration_rejected: "Отклонение заявки",
   issue: "Выдача",
   return: "Возврат",
   replace: "Замена",
@@ -34,6 +37,23 @@ const ACTION_LABELS: Record<string, string> = {
   fleet_export: "Экспорт парка",
   print_act: "Печать акта",
 };
+
+function formatAuditDetails(details: unknown): string {
+  if (!details || typeof details !== "object") return "";
+  const record = details as Record<string, unknown>;
+  const parts: string[] = [];
+  if (typeof record.serial === "string" && record.serial) parts.push(`№ ${record.serial}`);
+  if (Array.isArray(record.serials) && record.serials.length) parts.push(`№ ${record.serials.join(", ")}`);
+  if (typeof record.employeeId === "string" && record.employeeId) parts.push(`ID ${record.employeeId}`);
+  if (typeof record.label === "string" && record.label) parts.push(`«${record.label}»`);
+  if (typeof record.name === "string" && record.name) parts.push(record.name);
+  if (typeof record.rows === "number") parts.push(`строк: ${record.rows}`);
+  if (typeof record.from === "string" && typeof record.to === "string") {
+    parts.push(`${record.from.slice(0, 10)} → ${record.to.slice(0, 10)}`);
+  }
+  if (parts.length > 0) return parts.join(" · ");
+  return JSON.stringify(details);
+}
 
 export default function Audit() {
   const [range, setRange, liveRange] = useReportRange();
@@ -95,7 +115,7 @@ export default function Audit() {
                 <td className="px-3 py-2">{ACTION_LABELS[e.action] ?? e.action}</td>
                 <td className="hidden max-w-md px-3 py-2 lg:table-cell">
                   <span className="line-clamp-2 break-all font-mono text-[11px] text-muted-foreground">
-                    {e.details ? JSON.stringify(e.details) : ""}
+                    {formatAuditDetails(e.details)}
                   </span>
                 </td>
                 <td className="px-3 py-2">

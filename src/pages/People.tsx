@@ -6,6 +6,24 @@ import { formatDateTime } from "@/lib/terminal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 export default function People() {
   const utils = trpc.useUtils();
@@ -23,6 +41,8 @@ export default function People() {
   const [pin, setPin] = useState("");
   const [pinTarget, setPinTarget] = useState<string | null>(null);
   const [resetCode, setResetCode] = useState<{ employeeId: string; code: string } | null>(null);
+  const [approveTarget, setApproveTarget] = useState<{ employeeId: string; displayName: string } | null>(null);
+  const [renameTarget, setRenameTarget] = useState<{ terminalId: string; label: string } | null>(null);
 
   async function submitCreate(e: FormEvent) {
     e.preventDefault();
@@ -32,7 +52,7 @@ export default function People() {
       setEmployeeId("");
       setDisplayName("");
       setPin("");
-      utils.operators.list.invalidate();
+      void utils.operators.list.invalidate();
     } catch (err) {
       const msg = err instanceof Error ? err.message : "";
       toast.error(msg.includes("OPERATOR_EXISTS") ? "Такой ID уже занят" : "Не удалось создать сотрудника", {
@@ -55,19 +75,47 @@ export default function People() {
   }
 
   async function reviewRequest(id: string, approve: boolean) {
-    if (approve && !window.confirm(`Вы сверили ID и личность сотрудника ${id}?`)) return;
     try {
       await review.mutateAsync({ employeeId: id, approve });
+      setApproveTarget(null);
       await Promise.all([utils.registration.pending.invalidate(), utils.operators.list.invalidate()]);
       toast.success(approve ? "Доступ сотруднику открыт" : "Заявка отклонена");
     } catch (err) {
+      setApproveTarget(null);
       toast.error(err instanceof Error ? err.message : "Не удалось обработать заявку");
       void utils.registration.pending.invalidate();
     }
   }
 
+  async function toggleOperator(id: string, nextActive: boolean) {
+    try {
+      await setActive.mutateAsync({ employeeId: id, active: nextActive });
+      toast.success(nextActive ? `Сотрудник ${id} включён` : `Сотрудник ${id} отключён`);
+      void utils.operators.list.invalidate();
+    } catch (err) {
+      toast.error("Не удалось обновить статус сотрудника", {
+        description: err instanceof Error ? err.message : "Проверьте подключение к сети",
+      });
+    }
+  }
+
+  async function submitRename(e: FormEvent) {
+    e.preventDefault();
+    if (!renameTarget) return;
+    try {
+      await rename.mutateAsync({ terminalId: renameTarget.terminalId, label: renameTarget.label.trim() });
+      toast.success("Название поста сохранено");
+      setRenameTarget(null);
+      void utils.operators.terminals.invalidate();
+    } catch (err) {
+      toast.error("Не удалось переименовать пост", {
+        description: err instanceof Error ? err.message : "Проверьте подключение к сети",
+      });
+    }
+  }
+
   return (
-    <div className="grid min-w-0 gap-4 lg:grid-cols-2" data-update-busy={!!(pinTarget || resetCode)}>
+    <div className="grid min-w-0 gap-4 lg:grid-cols-2" data-update-busy={!!(pinTarget || resetCode || approveTarget || renameTarget)}>
       <section className="min-w-0 space-y-4">
         <div className="border border-border bg-card p-4">
           <h2 className="micro-label mb-2">Заявки на регистрацию</h2>
@@ -77,7 +125,7 @@ export default function People() {
           {requests.data?.map((row) => <div key={row.employeeId} className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
             <div className="min-w-0 break-words"><span className="font-medium">{row.displayName}</span> <code>{row.employeeId}</code></div>
             <div className="flex flex-wrap gap-2">
-              <Button type="button" disabled={review.isPending} onClick={() => void reviewRequest(row.employeeId, true)}>Подтвердить</Button>
+              <Button type="button" disabled={review.isPending} onClick={() => setApproveTarget({ employeeId: row.employeeId, displayName: row.displayName })}>Подтвердить</Button>
               <Button type="button" variant="outline" disabled={review.isPending} onClick={() => void reviewRequest(row.employeeId, false)}>Отклонить</Button>
             </div>
           </div>)}
@@ -156,10 +204,8 @@ export default function People() {
                           variant="ghost"
                           size="sm"
                           className="h-9"
-                          onClick={async () => {
-                            await setActive.mutateAsync({ employeeId: o.employeeId, active: !o.active });
-                            utils.operators.list.invalidate();
-                          }}
+                          disabled={setActive.isPending}
+                          onClick={() => void toggleOperator(o.employeeId, !o.active)}
                         >
                           {o.active ? "Отключить" : "Включить"}
                         </Button>
@@ -213,12 +259,7 @@ export default function People() {
                     variant="ghost"
                     size="sm"
                     className="h-9"
-                    onClick={async () => {
-                      const label = window.prompt("Название поста", t.label);
-                      if (label === null) return;
-                      await rename.mutateAsync({ terminalId: t.terminalId, label });
-                      utils.operators.terminals.invalidate();
-                    }}
+                    onClick={() => setRenameTarget({ terminalId: t.terminalId, label: t.label ?? "" })}
                   >
                     Переименовать
                   </Button>
@@ -233,6 +274,62 @@ export default function People() {
           </tbody>
         </table>
       </section>
+
+      <AlertDialog open={!!approveTarget} onOpenChange={(open) => { if (!open && !review.isPending) setApproveTarget(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Подтвердить заявку?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Вы сверили ID <span className="font-mono text-foreground">{approveTarget?.employeeId}</span> и личность сотрудника{" "}
+              <strong className="text-foreground">{approveTarget?.displayName}</strong>?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={review.isPending}>Отмена</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={review.isPending}
+              onClick={(event) => {
+                event.preventDefault();
+                if (approveTarget) void reviewRequest(approveTarget.employeeId, true);
+              }}
+            >
+              {review.isPending ? "Сохранение…" : "Подтвердить"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <Dialog open={!!renameTarget} onOpenChange={(open) => { if (!open && !rename.isPending) setRenameTarget(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Переименовать пост</DialogTitle>
+            <DialogDescription>
+              Укажите понятное название для терминала <span className="font-mono">{renameTarget?.terminalId.slice(0, 18)}</span>.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={submitRename} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="terminalLabel" className="micro-label">Название поста</Label>
+              <Input
+                id="terminalLabel"
+                value={renameTarget?.label ?? ""}
+                onChange={(e) => setRenameTarget((prev) => prev ? { ...prev, label: e.target.value } : null)}
+                placeholder="Например, Пост выдачи №1"
+                maxLength={100}
+                autoFocus
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" disabled={rename.isPending} onClick={() => setRenameTarget(null)}>
+                Отмена
+              </Button>
+              <Button type="submit" disabled={rename.isPending}>
+                {rename.isPending ? "Сохранение…" : "Сохранить"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

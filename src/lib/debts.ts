@@ -16,7 +16,6 @@ export function useDebtCount(enabled: boolean) {
   const debts = trpc.reports.debts.useQuery(undefined, {
     enabled,
     refetchInterval: 60000,
-    refetchIntervalInBackground: true,
     refetchOnWindowFocus: true,
   });
   const [count, setCount] = useState(0);

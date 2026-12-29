@@ -3,7 +3,7 @@ import { ChartNoAxesCombined, UsersRound } from "lucide-react";
 import { OperatorShift } from "@/components/OperatorShift";
 import "../operator-shift.css";
 import { liveList, liveSummary } from "@/lib/liveQueries";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { trpc } from "@/providers/trpc";
 import { useSession } from "@/lib/session";
@@ -31,10 +31,18 @@ export default function Reports() {
 }
 
 function GeneralReport() {
-  const { clockOffset } = useSession();
+  const { serverNow } = useSession();
   const [range, setRange, liveRange] = useReportRange();
   const { from, to } = range;
   const [serialFilter, setSerialFilter] = useState("");
+  const [now, setNow] = useState(() => serverNow().getTime());
+
+  useEffect(() => {
+    const update = () => setNow(serverNow().getTime());
+    update();
+    const timer = window.setInterval(update, 30_000);
+    return () => window.clearInterval(timer);
+  }, [serverNow]);
 
   const period = reportPeriod(from, to);
   const query = trpc.reports.movements.useQuery({
@@ -51,7 +59,6 @@ function GeneralReport() {
   const record = trpc.reports.recordAction.useMutation();
 
   const rows = useMemo(() => query.data ?? [], [query.data]);
-  const now = fleet.dataUpdatedAt + clockOffset;
   const analytics = useMemo(() => {
     const issues = rows.filter((m) => m.action.startsWith("Выдача") || m.action.startsWith("Замена: выдан"));
     const issued = (fleet.data ?? []).filter((d) => d.status === "issued" && d.issuedAt);
@@ -154,21 +161,21 @@ function GeneralReport() {
         {(query.isError || query.isPaused) && <p className="load-warning" role="alert">Не удалось загрузить движения за период.</p>}
       </div>
 
-      <section aria-label="Краткая аналитика" className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-border bg-card p-4">
+      <section aria-label="Краткая аналитика" className="report-kpi-strip">
+        <div className="report-kpi">
           <div className="micro-label">Выдачи за период</div>
-          <div className="mt-2 text-2xl font-semibold">{unavailable || !query.data ? "—" : analytics.day + analytics.night}</div>
-          {!unavailable && query.data && <p className="mt-1 text-sm text-muted-foreground">День {analytics.day} · Ночь {analytics.night}</p>}
+          <div className="report-kpi-value">{unavailable || !query.data ? "—" : analytics.day + analytics.night}</div>
+          {!unavailable && query.data && <p className="report-kpi-sub">День {analytics.day} · Ночь {analytics.night}</p>}
         </div>
-        <div className="rounded-xl border border-border bg-card p-4">
+        <div className="report-kpi">
           <div className="micro-label">Среднее время на руках</div>
-          <div className="mt-2 text-2xl font-semibold">{fleetUnavailable || !fleet.data ? "—" : `${analytics.averageHours.toFixed(1)} ч`}</div>
-          <p className="mt-1 text-sm text-muted-foreground">По текущим выданным сканерам</p>
+          <div className="report-kpi-value">{fleetUnavailable || !fleet.data ? "—" : `${analytics.averageHours.toFixed(1)} ч`}</div>
+          <p className="report-kpi-sub">По текущим выданным сканерам</p>
         </div>
-        <div className="rounded-xl border border-border bg-card p-4">
+        <div className="report-kpi">
           <div className="micro-label">Должники сейчас</div>
-          <div className="mt-2 text-2xl font-semibold text-[hsl(var(--st-debt))]">{fleetUnavailable || !fleet.data ? "—" : analytics.debtorCount}</div>
-          <p className="mt-1 text-sm text-muted-foreground">Больше 14 часов на руках</p>
+          <div className="report-kpi-value text-[hsl(var(--st-debt))]">{fleetUnavailable || !fleet.data ? "—" : analytics.debtorCount}</div>
+          <p className="report-kpi-sub">Больше 14 часов на руках</p>
         </div>
       </section>
 
@@ -316,6 +323,7 @@ function GeneralReport() {
                 <th className="micro-label border-b border-border px-4 py-3">Сотрудник</th>
                 <th className="micro-label border-b border-border px-3 py-3 text-right">Zebra</th>
                 <th className="micro-label border-b border-border px-3 py-3 text-right">Point</th>
+                <th className="micro-label border-b border-border px-3 py-3 text-right">Meferi</th>
                 <th className="micro-label border-b border-border px-3 py-3">Чаще берёт</th>
                 <th className="micro-label hidden border-b border-border px-3 py-3 md:table-cell">Последняя выдача</th>
               </tr>
@@ -329,11 +337,13 @@ function GeneralReport() {
                   </td>
                   <td className="px-3 py-3 text-right font-mono text-base font-semibold">{row.zebra}</td>
                   <td className="px-3 py-3 text-right font-mono text-base font-semibold">{row.point}</td>
+                  <td className="px-3 py-3 text-right font-mono text-base font-semibold">{(row as { meferi?: number }).meferi ?? 0}</td>
                   <td className="px-3 py-3">
                     <span className={cn(
                       "inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold",
                       row.preferred === "Zebra" && "border-[hsl(var(--st-issued)/0.4)] text-[hsl(var(--st-issued))]",
                       row.preferred === "Point" && "border-[hsl(var(--st-free)/0.4)] text-[hsl(var(--st-free))]",
+                      row.preferred === "Meferi" && "border-[hsl(var(--st-repair)/0.4)] text-[hsl(var(--st-repair))]",
                     )}>
                       {row.preferred}
                     </span>
@@ -345,7 +355,7 @@ function GeneralReport() {
               ))}
               {preferenceRows.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-4 py-10 text-center text-sm text-muted-foreground">
+                  <td colSpan={6} className="px-4 py-10 text-center text-sm text-muted-foreground">
                     {preferences.isLoading ? "Считаю статистику…" : preferences.isError || preferences.isPaused ? "Не удалось получить статистику." : preferenceSearch ? "Сотрудник не найден." : "Выдач пока нет."}
                   </td>
                 </tr>

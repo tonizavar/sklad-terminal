@@ -1,11 +1,22 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useOperationQueue } from "@/lib/operationQueue";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 declare const __APP_BUILD_ID__: string;
 const base = import.meta.env.BASE_URL;
 const lastAttempt = "sklad.lastAutoUpdate";
 const idleMs = 30_000;
+const focusDebounceMs = 5_000;
 
 function hasDraft() {
   if (document.querySelector('[data-update-busy="true"], [role="dialog"], [role="alertdialog"], [role="menu"]')) return true;
@@ -32,14 +43,19 @@ export function UpdateNotice() {
   const client = useQueryClient();
   const blocked = pendingCount > 0 || syncing || !!syncError;
   const [available, setAvailable] = useState("");
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   useEffect(() => {
     if (!import.meta.env.PROD) return;
     let active = true;
     let request: AbortController | undefined;
     let prepared = "";
-    async function check() {
+    let lastCheckedAt = 0;
+    async function check(force = false) {
       if (request || !navigator.onLine || document.hidden) return;
+      const now = Date.now();
+      if (!force && now - lastCheckedAt < focusDebounceMs) return;
+      lastCheckedAt = now;
       const controller = new AbortController();
       request = controller;
       const timeout = window.setTimeout(() => controller.abort(), 10_000);
@@ -64,18 +80,20 @@ export function UpdateNotice() {
         request = undefined;
       }
     }
-    void check();
-    const timer = window.setInterval(check, 15_000);
-    document.addEventListener("visibilitychange", check);
-    window.addEventListener("online", check);
-    window.addEventListener("focus", check);
+    const onWake = () => { void check(false); };
+    const onInterval = () => { void check(true); };
+    void check(true);
+    const timer = window.setInterval(onInterval, 15_000);
+    document.addEventListener("visibilitychange", onWake);
+    window.addEventListener("online", onWake);
+    window.addEventListener("focus", onWake);
     return () => {
       active = false;
       request?.abort();
       window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", check);
-      window.removeEventListener("online", check);
-      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", onWake);
+      window.removeEventListener("online", onWake);
+      window.removeEventListener("focus", onWake);
     };
   }, []);
 
@@ -133,15 +151,27 @@ export function UpdateNotice() {
 
   if (!available) return null;
   return (
-    <aside className="terminal-update" aria-label="Обновление терминала">
-      <span role="status">Доступна новая версия. Терминал обновится автоматически через 30 секунд без действий, когда ввод и синхронизация завершены.</span>
-      <button type="button" disabled={blocked} onClick={() => {
-        if (window.confirm("Обновить терминал сейчас? Незавершённый ввод в формах будет сброшен.")) {
-          window.location.reload();
-        }
-      }}>
-        {syncError ? "Сначала сверьте операции" : blocked ? "Сначала дождитесь записи операций" : "Обновить"}
-      </button>
-    </aside>
+    <>
+      <aside className="terminal-update" aria-label="Обновление терминала">
+        <span role="status">Доступна новая версия. Терминал обновится автоматически через 30 секунд без действий, когда ввод и синхронизация завершены.</span>
+        <button type="button" disabled={blocked} onClick={() => setConfirmOpen(true)}>
+          {syncError ? "Сначала сверьте операции" : blocked ? "Сначала дождитесь записи операций" : "Обновить"}
+        </button>
+      </aside>
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Обновить терминал сейчас?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Незавершённый ввод в формах будет сброшен.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Отмена</AlertDialogCancel>
+            <AlertDialogAction onClick={() => window.location.reload()}>Обновить</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }

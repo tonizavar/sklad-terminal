@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import { Clock3, Monitor } from "lucide-react";
+import { Clock3, Monitor, Snowflake } from "lucide-react";
 import { getTerminalId } from "@/lib/session";
+import { isFestiveSeason } from "@/components/FestiveLayer";
 
 export function Brand() {
   return (
@@ -16,20 +17,27 @@ export function Brand() {
 }
 
 export function AccessLayout({ children }: { children: ReactNode }) {
+  const festive = isFestiveSeason();
   return (
     <main className="access-layout">
       <div className="access-photo">
         <Brand />
         <div className="access-title">Складской<br /><em>терминал</em></div>
-        <div className="access-caption">
-          <span aria-hidden="true" />
-          Учёт и выдача сканеров
+        <div className={festive ? "access-caption access-caption-festive" : "access-caption"}>
+          {festive ? (
+            <>
+              <Snowflake size={14} aria-hidden />
+              С наступающим 2027 · Учёт и выдача сканеров
+            </>
+          ) : (
+            "Учёт и выдача сканеров"
+          )}
         </div>
       </div>
       <section className="access-side">
         <div className="access-content">{children}</div>
         <div className="access-meta">
-          <span><Monitor size={15} aria-hidden />{getTerminalId().slice(0, 13)}</span>
+          <span><Monitor size={15} aria-hidden />Пост · {getTerminalId().slice(0, 13)}</span>
           <span><Clock3 size={15} aria-hidden />До 12 часов</span>
         </div>
       </section>

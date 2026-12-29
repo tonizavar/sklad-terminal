@@ -204,7 +204,7 @@ export function FleetTable({
                   }}
                   className={cn(
                     "cursor-pointer border-b border-border/50 hover:bg-card focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-                    debt && "bg-[hsl(var(--st-debt)/0.06)]",
+                    debt && "fleet-row-debt",
                   )}
                 >
                   <td className="fleet-identity font-mono" title={d.serial}>
@@ -214,10 +214,16 @@ export function FleetTable({
                   <td className="fleet-model-column px-3 py-2.5 text-muted-foreground">{d.model || "—"}</td>
                   <td className="px-3 py-2.5">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className={cn("status-badge", st.className)} data-status={d.status}>
-                        {st.label}
-                        {debt && <ClockAlert className="text-[hsl(var(--st-debt))]" size={13} aria-label="Просрочен" />}
-                      </span>
+                      {debt ? (
+                        <span className="status-badge text-[hsl(var(--st-debt))]" data-status="debt">
+                          <ClockAlert size={13} aria-hidden />
+                          Просрочен
+                        </span>
+                      ) : (
+                        <span className={cn("status-badge", st.className)} data-status={d.status}>
+                          {st.label}
+                        </span>
+                      )}
                       {pendingSerials?.has(d.serial) && (
                         <span className="device-pending-badge" title="Операция сохранена на посту и ещё не подтверждена сервером">на посту</span>
                       )}

@@ -36,7 +36,7 @@ export default defineConfig({
       generateBundle(_options, bundle) {
         this.emitFile({ type: "asset", fileName: "build-id.txt", source: buildId });
         const staticFiles = [
-          "index.html", "dock-at-dusk.webp", "dock-panorama.webp", "manifest.webmanifest",
+          "index.html", "dock-at-dusk.webp", "manifest.webmanifest",
           "icon-192.png", "icon-512.png", "icon-maskable-512.png",
           "fonts/onest-cyrillic.woff2", "fonts/onest-latin.woff2",
           "fonts/jetbrains-mono-cyrillic.woff2", "fonts/jetbrains-mono-latin.woff2",
