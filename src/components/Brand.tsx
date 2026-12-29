@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { Clock3, Monitor, TreePine } from "lucide-react";
+import { Clock3, Monitor, Sparkles } from "lucide-react";
 import { getTerminalId } from "@/lib/session";
-import { FestiveGarland, isFestiveSeason, newYearCountdownLabel, SantaHat } from "@/components/FestiveLayer";
+import { FestiveGarland, isFestiveSeason, SantaHat, SplitFlapCountdown } from "@/components/FestiveLayer";
 
 export function Brand() {
   return (
@@ -21,19 +21,25 @@ export function Brand() {
 
 export function AccessLayout({ children }: { children: ReactNode }) {
   const festive = isFestiveSeason();
-  const countdown = newYearCountdownLabel();
   return (
     <main className="access-layout">
+      <div className="candy-stripe candy-stripe-top" aria-hidden="true" />
       <FestiveGarland className="festive-garland-top" />
       <div className="access-photo">
         {festive && <div className="access-bokeh" aria-hidden="true" />}
         <Brand />
+        {festive && <div className="express-login-kicker">Новогодний экспресс · Билет на смену</div>}
         <div className="access-title">Складской<br /><em>терминал</em></div>
+        {festive && (
+          <div className="express-login-countdown">
+            <SplitFlapCountdown />
+          </div>
+        )}
         <div className={festive ? "access-caption access-caption-festive" : "access-caption"}>
           {festive ? (
             <>
-              <TreePine size={15} aria-hidden />
-              {countdown.full.endsWith("!") ? countdown.full : `С наступающим ${countdown.short}`} · Учёт и выдача сканеров
+              <Sparkles size={14} aria-hidden />
+              С наступающим 2027 · Учёт и выдача сканеров
             </>
           ) : (
             "Учёт и выдача сканеров"

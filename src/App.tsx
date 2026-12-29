@@ -115,6 +115,7 @@ function Shell({
   return (
     <div className="app-shell">
       <header className="shell-header">
+        {festive && <div className="candy-stripe" aria-hidden="true" />}
         <div className="shell-header-inner">
           <NavLink to="/" end className="shell-brand" aria-label="Склад, рабочий пост"><Brand /></NavLink>
           <nav className="shell-nav" aria-label="Разделы терминала">
