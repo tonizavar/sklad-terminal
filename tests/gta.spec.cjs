@@ -552,12 +552,14 @@ test('новая сборка не перезагружает введённый
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(input).toHaveValue('123456');
   expect(documents).toBe(1);
-  page.once('dialog', dialog => dialog.dismiss());
   await page.getByRole('button', { name: 'Обновить', exact: true }).click();
+  const updateDialog = page.getByRole('alertdialog');
+  await expect(updateDialog).toContainText('Обновить терминал сейчас?');
+  await updateDialog.getByRole('button', { name: 'Отмена' }).click();
   await expect(input).toHaveValue('123456');
   expect(documents).toBe(1);
-  page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Обновить', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Обновить', exact: true }).click();
   await expect.poll(() => documents).toBe(2);
   await expect(input).toBeVisible();
   await expect(input).toHaveValue('');
@@ -581,7 +583,8 @@ test('страница и стили открываются без сети, с�
     return (await cache.keys()).map(request => new URL(request.url).pathname.split('/').pop());
   });
   expect(assets).toEqual(expect.arrayContaining(['onest-cyrillic.woff2', 'jetbrains-mono-latin.woff2',
-    'dock-at-dusk.webp', 'dock-panorama.webp', 'index.html']));
+    'dock-at-dusk.webp', 'index.html']));
+  expect(assets).not.toContain('dock-panorama.webp');
   expect(assets).not.toContain('build-id.txt');
   network.offline = false;
   await context.setOffline(false);
@@ -597,6 +600,8 @@ test('приёмка на первом экране телефона, оба п�
   await issue.fill('123456');
   const switcher = page.getByRole('group', { name: 'Режим сканирования' });
   await switcher.getByRole('button', { name: 'Приёмка' }).click();
+  await expect(page.locator('#scan-panel-issue')).toBeHidden();
+  await expect(page.locator('#scan-panel-return')).toBeVisible();
   await expect(returnInput).toBeFocused();
   await expect(returnInput).toBeInViewport();
   await expect(issue).toHaveValue('123456');
@@ -608,8 +613,11 @@ test('приёмка на первом экране телефона, оба п�
     return text.getBoundingClientRect().right <= cell.getBoundingClientRect().right;
   })).toBe(true);
   await page.keyboard.press('F2');
+  await expect(page.locator('#scan-panel-issue')).toBeVisible();
+  await expect(page.locator('#scan-panel-return')).toBeHidden();
   await expect(issue).toBeFocused();
   await page.keyboard.press('F8');
+  await expect(page.locator('#scan-panel-return')).toBeVisible();
   await expect(returnInput).toBeFocused();
 });
 
@@ -873,13 +881,10 @@ test('отмена удаления копии не отправляет зап�
   await synthetic(context, baseURL, { session: true, role: 'owner', requests,
     backups: [{ name: 'test-copy.json', size: 1024, createdAt: new Date().toISOString() }] });
   await page.goto(terminal + '#/backups');
-  let question;
-  page.once('dialog', async dialog => {
-    question = dialog.message();
-    await dialog.dismiss();
-  });
   await page.getByRole('button', { name: 'Удалить' }).click();
-  expect(question).toContain('test-copy.json');
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toContainText('test-copy.json');
+  await dialog.getByRole('button', { name: 'Отмена' }).click();
   expect(requests).not.toContain('backups.remove');
   await expect(page.getByText('test-copy.json')).toBeVisible();
 });
@@ -1157,4 +1162,72 @@ test.describe('пересменка на общем посту', () => {
     await page.clock.fastForward(22000);
     await expect(page.locator('#employeeId')).toBeVisible();
   });
+});
+
+test('переключение светлой и тёмной темы сохраняется и не ломает ширину', async ({ context, page, baseURL }) => {
+  await startPost({ context, page, baseURL }, { role: 'owner' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'studio');
+  await page.getByRole('button', { name: 'Переключить тему' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  expect(await page.evaluate(() => localStorage.getItem('sklad.theme'))).toBe('light');
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  }
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+});
+
+test('в отчёте моделей отображается колонка Meferi', async ({ context, page, baseURL }) => {
+  await synthetic(context, baseURL, { session: true, role: 'owner' });
+  await page.goto(terminal + '#/reports');
+  const section = page.locator('[aria-labelledby="model-preferences-title"]');
+  await expect(section.getByRole('columnheader', { name: 'Meferi' })).toBeVisible();
+});
+
+test('подтверждение заявки и переименование поста используют диалоги вместо браузерных окон', async ({ context, page, baseURL }) => {
+  const origin = new URL(baseURL).origin;
+  const now = new Date().toISOString();
+  const profile = {
+    employeeId: 'QA01', displayName: 'Владелец', role: 'owner',
+    sessionId: 'qa-session', terminalId: 'qa-terminal', expiresAt: '2099-01-01T00:00:00.000Z',
+  };
+  await context.addInitScript(() => localStorage.setItem('sklad.session', 'synthetic-token'));
+  await context.route('**/*', async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin === origin) return route.continue();
+    const headers = {
+      'access-control-allow-origin': '*', 'access-control-allow-headers': '*',
+      'access-control-allow-methods': 'GET,POST,OPTIONS',
+    };
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    const methods = url.pathname.split('/').at(-1).split(',');
+    const responses = methods.map(method => {
+      const values = {
+        'auth.session': { profile, serverTime: now },
+        'auth.heartbeat': { serverTime: now },
+        'reports.debts': { rows: [], serverTime: now },
+        'operators.list': [],
+        'registration.pending': [{ employeeId: 'NEW01', displayName: 'Иван Новичок', createdAt: now }],
+        'operators.terminals': [{ terminalId: 'post-1234567890', label: '', lastEmployeeId: 'QA01', lastSeenAt: now }],
+        'registration.review': { status: 'ok' },
+        'operators.renameTerminal': { status: 'ok' },
+      };
+      return { result: { data: { json: values[method] ?? [] } } };
+    });
+    return route.fulfill({ json: url.searchParams.has('batch') ? responses : responses[0], headers });
+  });
+  await page.goto(terminal + '#/people');
+  await page.getByRole('button', { name: 'Подтвердить' }).click();
+  const approveDialog = page.getByRole('alertdialog');
+  await expect(approveDialog).toContainText('NEW01');
+  await approveDialog.getByRole('button', { name: 'Отмена' }).click();
+  await expect(approveDialog).toHaveCount(0);
+  await page.getByRole('button', { name: 'Переименовать' }).click();
+  const renameDialog = page.getByRole('dialog');
+  await expect(renameDialog.getByLabel('Название поста')).toBeVisible();
+  await renameDialog.getByLabel('Название поста').fill('Пост №1');
+  await renameDialog.getByRole('button', { name: 'Сохранить' }).click();
+  await expect(renameDialog).toHaveCount(0);
 });
