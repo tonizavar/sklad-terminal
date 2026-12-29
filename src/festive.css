@@ -1,4 +1,4 @@
-/* Аккуратное новогоднее оформление (включается по сезону или кнопкой в шапке). */
+/* Новогоднее оформление: включается с 20 декабря по 15 января и кнопкой снежинки в шапке. */
 
 .festive-snow {
   position: fixed;
@@ -8,134 +8,233 @@
   z-index: 30;
 }
 
-.festive-snow span {
+.festive-snow-dot {
   position: absolute;
-  top: -12px;
+  top: -14px;
   border-radius: 999px;
-  background: rgba(235, 244, 255, 0.34);
-  box-shadow: 0 0 6px rgba(210, 232, 255, 0.28);
+  background: rgba(235, 244, 255, 0.72);
+  box-shadow: 0 0 8px rgba(190, 226, 255, 0.45);
   animation-name: festive-fall;
   animation-timing-function: linear;
   animation-iteration-count: infinite;
   will-change: transform;
 }
 
-html[data-theme="light"] .festive-snow span {
-  background: rgba(59, 130, 246, 0.28);
-  box-shadow: 0 0 4px rgba(59, 130, 246, 0.16);
+.festive-snow-glyph {
+  position: absolute;
+  top: -24px;
+  line-height: 1;
+  color: rgba(220, 238, 255, 0.85);
+  text-shadow: 0 0 8px rgba(124, 196, 255, 0.45);
+  animation-name: festive-fall-spin;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+html[data-theme="light"] .festive-snow-dot {
+  background: rgba(59, 130, 246, 0.45);
+  box-shadow: 0 0 6px rgba(59, 130, 246, 0.2);
+}
+
+html[data-theme="light"] .festive-snow-glyph {
+  color: rgba(37, 99, 235, 0.42);
+  text-shadow: none;
 }
 
 @keyframes festive-fall {
   0% {
-    transform: translate3d(0, -12px, 0);
+    transform: translate3d(0, -14px, 0);
   }
   50% {
-    transform: translate3d(var(--drift, 14px), 52vh, 0);
+    transform: translate3d(var(--drift, 16px), 52vh, 0);
   }
   100% {
     transform: translate3d(0, 106vh, 0);
   }
 }
 
+@keyframes festive-fall-spin {
+  0% {
+    transform: translate3d(0, -24px, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(var(--drift, 20px), 52vh, 0) rotate(180deg);
+  }
+  100% {
+    transform: translate3d(0, 106vh, 0) rotate(360deg);
+  }
+}
+
+/* Волнистая SVG-гирлянда под шапкой */
 .festive-garland {
   position: absolute;
-  inset: auto 0 -4px 0;
-  height: 10px;
+  inset: auto 0 -19px 0;
+  height: 26px;
   overflow: hidden;
   pointer-events: none;
-  display: flex;
-  justify-content: space-around;
-  align-items: flex-start;
-  z-index: 1;
+  z-index: 2;
 }
 
-.festive-garland::before {
-  content: "";
-  position: absolute;
-  inset: 1px 0 auto 0;
-  height: 1px;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(245, 210, 125, 0.28) 20%,
-    rgba(148, 210, 255, 0.24) 50%,
-    rgba(245, 210, 125, 0.28) 80%,
-    transparent
-  );
+.festive-garland svg {
+  display: block;
+  width: 100%;
+  height: 26px;
 }
 
-.festive-bulb {
-  position: relative;
-  width: 5px;
-  height: 5px;
-  margin-top: 2px;
-  border-radius: 999px;
+.festive-wire {
+  color: rgba(148, 163, 184, 0.42);
+}
+
+html[data-theme="light"] .festive-wire {
+  color: rgba(71, 85, 105, 0.35);
+}
+
+.festive-svg-bulb {
   animation-name: bulb-breathe;
   animation-timing-function: ease-in-out;
   animation-iteration-count: infinite;
 }
 
-.festive-bulb-gold {
-  background: #f6c963;
-  box-shadow: 0 0 7px rgba(246, 201, 99, 0.55);
-}
-
-.festive-bulb-frost {
-  background: #7cc4ff;
-  box-shadow: 0 0 7px rgba(124, 196, 255, 0.5);
-}
-
-.festive-bulb-lime {
-  background: hsl(var(--primary));
-  box-shadow: 0 0 7px hsl(var(--primary) / 0.45);
-}
-
-.festive-bulb-crimson {
-  background: #ef6f7a;
-  box-shadow: 0 0 7px rgba(239, 111, 122, 0.45);
-}
-
 @keyframes bulb-breathe {
   0%, 100% {
-    opacity: 0.42;
+    opacity: 0.48;
   }
   50% {
-    opacity: 0.95;
+    opacity: 1;
   }
 }
 
+/* Гирлянда сверху на экране входа / регистрации */
+.access-layout {
+  position: relative;
+}
+
+.festive-garland-top {
+  display: none;
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 26px;
+  z-index: 25;
+}
+
+html[data-festive="on"] .festive-garland-top {
+  display: block;
+}
+
+/* Тёплые новогодние блики боке на фото экрана входа */
+.access-bokeh {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background:
+    radial-gradient(circle at 18% 72%, rgba(255, 209, 102, 0.16) 0%, transparent 18%),
+    radial-gradient(circle at 38% 22%, rgba(103, 213, 255, 0.14) 0%, transparent 22%),
+    radial-gradient(circle at 76% 18%, rgba(255, 209, 102, 0.15) 0%, transparent 16%),
+    radial-gradient(circle at 82% 76%, rgba(163, 230, 53, 0.11) 0%, transparent 20%),
+    radial-gradient(circle at 60% 44%, rgba(255, 92, 114, 0.09) 0%, transparent 15%);
+}
+
+/* Колпак Санты на логотипе (не влияет на ширину шапки) */
+.brand-mark {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.santa-hat {
+  display: none;
+  position: absolute;
+  top: -7px;
+  left: -4px;
+  width: 22px;
+  height: 17px;
+  pointer-events: none;
+  transform: rotate(-14deg);
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.4));
+}
+
+html[data-festive="on"] .santa-hat {
+  display: block;
+}
+
+/* Морозная шапка и северное сияние на рабочем посту */
 html[data-festive="on"] .post-banner {
   position: relative;
   overflow: hidden;
+  border-color: rgba(124, 196, 255, 0.25);
+  background:
+    radial-gradient(ellipse at 12% 0%, rgba(124, 196, 255, 0.13), transparent 52%),
+    radial-gradient(ellipse at 88% 100%, rgba(255, 209, 102, 0.1), transparent 48%),
+    var(--panel);
 }
 
 html[data-festive="on"] .post-banner::before {
   content: "";
   position: absolute;
   inset: 0 0 auto 0;
-  height: 1px;
+  height: 2px;
   background: linear-gradient(
     90deg,
     transparent,
-    rgba(246, 201, 99, 0.55) 28%,
-    rgba(124, 196, 255, 0.5) 55%,
-    rgba(246, 201, 99, 0.45) 82%,
+    rgba(255, 209, 102, 0.72) 22%,
+    rgba(124, 196, 255, 0.72) 52%,
+    rgba(163, 230, 53, 0.6) 78%,
     transparent
   );
   pointer-events: none;
 }
 
+/* Лёгкий иней на верхнем крае рабочих панелей (без overflow: hidden, чтобы не резать выпадающие подсказки) */
+html[data-festive="on"] .scan-panel,
+html[data-festive="on"] .fleet-panel {
+  position: relative;
+  box-shadow: inset 0 1px 0 rgba(210, 236, 255, 0.22);
+}
+
+html[data-theme="light"][data-festive="on"] .scan-panel,
+html[data-theme="light"][data-festive="on"] .fleet-panel {
+  box-shadow: inset 0 2px 0 rgba(125, 185, 255, 0.35);
+}
+
+.panel-frost-mark {
+  display: none;
+  position: absolute;
+  right: 12px;
+  bottom: 8px;
+  opacity: 0.065;
+  color: hsl(var(--st-issued));
+  pointer-events: none;
+}
+
+html[data-festive="on"] .panel-frost-mark {
+  display: block;
+}
+
 .festive-year-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 9px;
+  gap: 6px;
+  padding: 4px 10px;
   border-radius: 999px;
-  border: 1px solid rgba(124, 196, 255, 0.34);
-  background: rgba(124, 196, 255, 0.09);
-  color: hsl(var(--st-issued));
-  font: 560 11px var(--mono);
-  letter-spacing: 0.02em;
+  border: 1px solid rgba(255, 209, 102, 0.38);
+  background: linear-gradient(120deg, rgba(255, 209, 102, 0.14), rgba(163, 230, 53, 0.08));
+  color: #f6c963;
+  font: 600 12px var(--sans);
+  letter-spacing: -0.01em;
+}
+
+html[data-theme="light"] .festive-year-pill {
+  color: #8a5a00;
+  border-color: rgba(217, 155, 26, 0.42);
+  background: linear-gradient(120deg, rgba(255, 209, 102, 0.24), rgba(22, 163, 74, 0.08));
+}
+
+.festive-label-short {
+  display: none;
 }
 
 .festive-toggle[aria-pressed="true"] {
@@ -143,13 +242,38 @@ html[data-festive="on"] .post-banner::before {
 }
 
 .access-caption-festive {
-  gap: 7px;
-  border-color: rgba(167, 227, 74, 0.32);
+  gap: 8px;
+  border-color: rgba(255, 209, 102, 0.42);
+  background: linear-gradient(120deg, rgba(16, 26, 20, 0.78), rgba(12, 20, 30, 0.78));
+  color: #f8fafc;
 }
 
 .access-caption-festive svg {
-  color: #a7e34a;
+  color: #ffd166;
   flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .festive-label-full {
+    display: none;
+  }
+  .festive-label-short {
+    display: inline;
+  }
+  .festive-garland,
+  .festive-garland svg,
+  .festive-garland-top {
+    height: 20px;
+  }
+  .festive-garland {
+    inset: auto 0 -14px 0;
+  }
+  .panel-frost-mark {
+    width: 34px;
+    height: 34px;
+    right: 8px;
+    bottom: 6px;
+  }
 }
 
 @media (max-width: 420px) {
@@ -159,14 +283,16 @@ html[data-festive="on"] .post-banner::before {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .festive-snow span,
-  .festive-bulb {
+  .festive-snow-dot,
+  .festive-snow-glyph,
+  .festive-svg-bulb {
     animation: none !important;
   }
-  .festive-snow span {
+  .festive-snow-dot,
+  .festive-snow-glyph {
     display: none;
   }
-  .festive-bulb {
-    opacity: 0.72;
+  .festive-svg-bulb {
+    opacity: 0.82;
   }
 }
