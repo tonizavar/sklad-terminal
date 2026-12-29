@@ -16,12 +16,10 @@ export default function Debts() {
   const fleet = useFleet(true);
   const debts = trpc.reports.debts.useQuery(undefined, {
     refetchInterval: 30000,
-    refetchIntervalInBackground: true,
     refetchOnWindowFocus: true,
   });
   const violations = trpc.reports.violationSummary.useQuery(undefined, {
     refetchInterval: 30000,
-    refetchIntervalInBackground: true,
     refetchOnWindowFocus: true,
   });
   const record = trpc.reports.recordAction.useMutation();
@@ -169,7 +167,8 @@ export default function Debts() {
                 <td className="px-3 py-2 text-right">
                   <Button
                     size="sm"
-                    className="operation-submit-return h-10 min-w-24"
+                    variant="outline"
+                    className="h-9 min-w-24 debt-return-btn"
                     disabled={returning !== null || !fleet.loaded || !fleet.bySerial.has(d.serial)}
                     onClick={() => {
                       const device = fleet.bySerial.get(d.serial);

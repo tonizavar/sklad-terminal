@@ -1,8 +1,19 @@
+import { useState } from "react";
 import { liveSummary } from "@/lib/liveQueries";
 import { toast } from "sonner";
 import { trpc } from "@/providers/trpc";
 import { downloadText, formatDateTime } from "@/lib/terminal";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 function sizeLabel(bytes: number | null | undefined): string {
   if (!bytes) return "—";
@@ -16,14 +27,27 @@ export default function Backups() {
   const list = trpc.backups.list.useQuery(undefined, liveSummary);
   const create = trpc.backups.create.useMutation();
   const remove = trpc.backups.remove.useMutation();
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
 
   async function onCreate() {
     try {
       const res = await create.mutateAsync();
       toast.success(res.reused ? "Свежая копия уже есть (моложе 15 минут)" : `Копия создана: ${res.name}`);
-      utils.backups.list.invalidate();
+      void utils.backups.list.invalidate();
     } catch {
       toast.error("Не удалось создать копию");
+    }
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    try {
+      await remove.mutateAsync({ name: deleteTarget });
+      toast.success("Копия удалена");
+      setDeleteTarget(null);
+      await utils.backups.list.invalidate();
+    } catch {
+      toast.error("Не удалось удалить копию");
     }
   }
 
@@ -55,16 +79,7 @@ export default function Backups() {
                 name={b.name}
                 createdAt={b.createdAt}
                 size={b.size}
-                onDelete={async () => {
-                  try {
-                    if (!window.confirm(`Удалить резервную копию «${b.name}»? Это действие нельзя отменить.`)) return;
-                    await remove.mutateAsync({ name: b.name });
-                    toast.success("Копия удалена");
-                    await utils.backups.list.invalidate();
-                  } catch {
-                    toast.error("Не удалось удалить копию");
-                  }
-                }}
+                onDelete={() => setDeleteTarget(b.name)}
               />
             ))}
             {(list.isLoading || list.isError || list.isPaused) && (
@@ -82,6 +97,30 @@ export default function Backups() {
           </tbody>
         </table>
       </div>
+
+      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => { if (!open && !remove.isPending) setDeleteTarget(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Удалить резервную копию?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Копия <span className="font-mono text-foreground">{deleteTarget}</span> будет удалена. Это действие нельзя отменить.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={remove.isPending}>Отмена</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-white hover:bg-destructive/90"
+              disabled={remove.isPending}
+              onClick={(event) => {
+                event.preventDefault();
+                void confirmDelete();
+              }}
+            >
+              {remove.isPending ? "Удаление…" : "Удалить"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
@@ -95,19 +134,18 @@ function BackupRow({
   name: string;
   createdAt: Date;
   size: number;
-  onDelete: () => Promise<void>;
+  onDelete: () => void;
 }) {
-  const utils = trpc.useUtils();
   const fetcher = trpc.backups.download.useQuery({ name }, { enabled: false });
 
   async function onDownload() {
+    if (fetcher.isFetching) return;
     const res = await fetcher.refetch();
     if (res.isError || !res.data) {
       toast.error("Не удалось скачать копию");
       return;
     }
     downloadText(name, JSON.stringify(res.data, null, 2), "application/json");
-    utils.backups.list.invalidate();
   }
 
   return (
@@ -117,7 +155,9 @@ function BackupRow({
       <td className="px-3 py-2.5 font-mono text-xs text-muted-foreground">{sizeLabel(size)}</td>
       <td className="px-3 py-2.5 text-right">
         <div className="flex justify-end gap-1">
-          <Button variant="ghost" size="sm" onClick={onDownload} className="h-9">Скачать</Button>
+          <Button variant="ghost" size="sm" onClick={onDownload} disabled={fetcher.isFetching} className="h-9">
+            {fetcher.isFetching ? "Загрузка…" : "Скачать"}
+          </Button>
           <Button variant="ghost" size="sm" onClick={onDelete} className="h-9 text-[hsl(var(--st-debt))]">Удалить</Button>
         </div>
       </td>

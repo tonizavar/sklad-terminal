@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { keepPreviousData } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { trpc } from "@/providers/trpc";
@@ -15,7 +16,7 @@ import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescript
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { Activity, ArrowDownToLine, ArrowUpRight, ArrowRight, Check, Clock3, Moon, ScanBarcode, Search, Sun, X, Zap } from "lucide-react";
+import { Activity, ArrowDownToLine, ArrowUpRight, ArrowRight, Check, Clock3, Moon, ScanBarcode, Search, Snowflake, Sun, X, Zap } from "lucide-react";
 import { isArchivedBadge, scannerModelForSerial, scannerSerialError, type DeviceChange, type DeviceState, type ScannerModel } from "@contracts/types";
 
 type WorkMode = "issue" | "return";
@@ -51,7 +52,7 @@ function normalizeScan(raw: string): string {
 }
 
 export default function Terminal() {
-  const { profile, serverNow } = useSession();
+  const { profile, serverNow, clockOffset } = useSession();
   const fleet = useFleet(true);
   const [now, setNow] = useState(serverNow());
   const [scans, setScans] = useState<Record<WorkMode, string>>({ issue: "", return: "" });
@@ -78,12 +79,23 @@ export default function Terminal() {
   const operationQueue = useOperationQueue();
   const actionRef = useRef<HTMLDivElement>(null);
 
-  const minute = Math.floor(now.getTime() / 60_000);
-  const recent = trpc.reports.movements.useQuery({
-    from: new Date(minute * 60_000 - 24 * 3600_000).toISOString(),
-    to: new Date((minute + 1) * 60_000).toISOString(),
-    limit: 30,
-  }, { placeholderData: keepPreviousData, refetchOnWindowFocus: "always", refetchOnReconnect: "always" });
+  const offsetMinute = Math.floor(clockOffset / 60_000);
+  const recentRange = useMemo(() => {
+    const base = serverNow().getTime();
+    return {
+      from: new Date(base - 24 * 3600_000).toISOString(),
+      to: new Date(base + 24 * 3600_000).toISOString(),
+      limit: 30,
+    };
+    // Стабильное окно 48 ч: одна запись кэша вместо 720 за смену.
+    // useFleet инвалидирует запрос при изменении ревизии.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offsetMinute]);
+  const recent = trpc.reports.movements.useQuery(recentRange, {
+    placeholderData: keepPreviousData,
+    refetchOnWindowFocus: "always",
+    refetchOnReconnect: "always",
+  });
   const [lookupHolder, setLookupHolder] = useState("");
   useEffect(() => {
     if (mode.kind !== "issue") return;
@@ -188,13 +200,14 @@ export default function Terminal() {
         return;
       }
       if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || mode.kind !== "idle") return;
-      const target = e.key === "F2" ? issueScanRef : e.key === "F8" ? returnScanRef : null;
-      if (!target) return;
+      const nextWorkMode: WorkMode | null = e.key === "F2" ? "issue" : e.key === "F8" ? "return" : null;
+      if (!nextWorkMode) return;
       e.preventDefault();
       setMatchList(null);
       setHolderSearchOpen(false);
       setHolderSearch("");
-      target.current?.focus();
+      flushSync(() => setWorkMode(nextWorkMode));
+      (nextWorkMode === "issue" ? issueScanRef : returnScanRef).current?.focus();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -688,18 +701,23 @@ export default function Terminal() {
       <section className="scan-workspace" data-work-mode={workMode} aria-label="Сканирование">
           <div className="post-banner">
             <div className="post-heading">
-              <div className="shift-line">
-                <ShiftIcon size={16} aria-hidden />
-                <span>{isDay ? "Дневная смена" : "Ночная смена"}</span>
-                <span className="shift-hours">{isDay ? "04:00 – 16:00" : "16:00 – 04:00"}</span>
-              </div>
               <h1>Рабочий пост</h1>
-              <span className="connection-badge" data-state={connectionState} role="status" aria-atomic="true"
-                title="Связь с общей базой и очередь операций">
-                <span className="pulse-dot" aria-hidden />
-                {connectionText}
+              <span className="shift-line">
+                <ShiftIcon size={14} aria-hidden />
+                <span>{isDay ? "Дневная смена" : "Ночная смена"}</span>
+                <span className="shift-hours">· {isDay ? "04:00 – 16:00" : "16:00 – 04:00"}</span>
               </span>
+              {document.documentElement.dataset.festive === "on" && (
+                <span className="festive-year-pill" aria-hidden="true">
+                  <Snowflake size={12} /> 2027
+                </span>
+              )}
             </div>
+            <span className="connection-badge" data-state={connectionState} role="status" aria-atomic="true"
+              title="Связь с общей базой и очередь операций">
+              <span className="pulse-dot" aria-hidden />
+              {connectionText}
+            </span>
           </div>
 
           <div className="mobile-scan-switch" role="group" aria-label="Режим сканирования">
@@ -712,8 +730,8 @@ export default function Terminal() {
                   aria-pressed={workMode === value}
                   disabled={mode.kind !== "idle" && !(mode.kind === "replace_new" && issue)}
                   onClick={() => {
+                    flushSync(() => setWorkMode(value));
                     target.current?.focus({ preventScroll: true });
-                    window.requestAnimationFrame(() => target.current?.scrollIntoView({ block: "nearest" }));
                   }}>
                   {issue ? <ArrowUpRight size={17} aria-hidden /> : <ArrowDownToLine size={17} aria-hidden />}
                   {issue ? "Выдача" : "Приёмка"}

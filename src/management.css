@@ -1,15 +1,28 @@
 /* На постах с небольшим экраном важные действия идут рядом с номером. */
-.debts-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 0 0 7px; }
+.debts-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 0 0 6px; }
 .debts-toolbar > div { margin-right: auto; }
-.debts-toolbar p { margin-top: 8px; }
-.debts-toolbar h1 { display: flex; align-items: center; gap: 12px; }
+.debts-toolbar p { margin-top: 6px; }
+.debts-toolbar h1 { display: flex; align-items: center; gap: 10px; }
 .debt-count {
   display: inline-flex; align-items: center; justify-content: center;
-  font-size: 16px; letter-spacing: 0; min-width: 32px; height: 32px; padding: 0 8px;
-  color: #c4cfdb; background: #222b33; border-radius: 9px;
+  font-size: 15px; letter-spacing: 0; min-width: 30px; height: 30px; padding: 0 8px;
+  color: var(--text-body); background: var(--surface-chip); border-radius: 8px;
 }
-.debt-count[data-alert=true] { color: hsl(var(--st-debt)); background: hsl(var(--st-debt) / .12); }
+.debt-count[data-alert=true] { color: hsl(var(--st-debt)); background: hsl(var(--st-debt) / .13); }
 .debt-serial-mobile { display: none; }
+
+/* Кнопка возврата в таблице должников: единый спокойный стиль со всей системой */
+.debt-return-btn {
+  border-color: hsl(var(--border-strong));
+  color: var(--text-strong);
+  background: transparent;
+}
+.debt-return-btn:hover:not(:disabled) {
+  border-color: hsl(var(--primary) / .55);
+  background: hsl(var(--primary) / .09);
+  color: var(--lime);
+}
+
 [data-section="backups"] td:first-child { width: 35%; }
 [data-section="people"] td:nth-child(2), [data-section="people"] td:nth-child(3) { white-space: nowrap; }
 [data-section="people"] h2 { overflow-wrap: anywhere; }
@@ -24,7 +37,7 @@
 }
 @media (max-width: 767px) {
   .debt-table tr > :first-child:not([colspan]) { display: none; }
-  .debt-serial-mobile { display: block; color: var(--subtle); font: 430 11px var(--mono); margin-top: 4px; }
+  .debt-serial-mobile { display: block; color: var(--subtle); font: 430 11px var(--mono); margin-top: 3px; }
   .debt-table th:nth-child(6), .debt-table td:nth-child(6) { white-space: nowrap; }
   .shell-main .debt-table td:nth-child(6) { font-size: 11px; }
   .debt-table td:last-child button { min-width: 0; font-size: 12px; padding: 0 12px; }
@@ -46,7 +59,7 @@
   :is(.equipment-table, .report-movements table, [data-section="backups"] table,
     [data-section="people"] table, [data-section="audit"] table) tbody tr {
     display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: center;
-    gap: 8px 10px; padding: 15px 13px;
+    gap: 8px 10px; padding: 14px 12px;
   }
   .shell-main:not([data-section="post"]) :is(.equipment-table, .report-movements table,
     [data-section="backups"] table, [data-section="people"] table, [data-section="audit"] table) tbody td {
@@ -67,7 +80,7 @@
   [data-section="people"] td:nth-child(4) { grid-column: 1 / -1; }
   [data-section="people"] td:nth-child(4) div:empty { display: none; }
   [data-section="people"] table td button, [data-section="backups"] table td button {
-    background: #222831; min-height: 40px; padding-inline: 14px; font-size: 13px;
+    background: var(--surface-chip); min-height: 40px; padding-inline: 14px; font-size: 13px;
   }
   [data-section="backups"] td:first-child { grid-column: 1 / -1; width: 100%; max-width: none; white-space: normal; }
   [data-section="backups"] td:nth-child(4) { grid-column: 1 / -1; }

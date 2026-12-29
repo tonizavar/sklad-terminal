@@ -3,7 +3,7 @@ import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { AccessLayout } from "@/components/Brand";
 import { trpc } from "@/providers/trpc";
-import { useSession } from "@/lib/session";
+import { TOKEN_KEY, useSession } from "@/lib/session";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -29,7 +29,7 @@ export default function ChangePin() {
     try {
       await changePin.mutateAsync({ newPin });
       if (profile) {
-        setAuth(localStorage.getItem("sklad.session") ?? "", { ...profile, mustChangePin: false });
+        setAuth(localStorage.getItem(TOKEN_KEY) ?? "", { ...profile, mustChangePin: false });
       }
       toast.success("PIN обновлён");
       navigate("/", { replace: true });

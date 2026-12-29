@@ -303,9 +303,15 @@ export function OperationQueueProvider({ profile, children, isCurrent, onSession
       // Более поздняя подтверждённая версия покрывает цепочку предыдущих изменений.
       for (const item of [...prev].reverse()) {
         const changes = item.changes.filter((change) => {
-          if (versions.get(change.serial) !== `${item.id}:${change.serial}`) return true;
-          if (change.before) versions.set(change.serial, change.before.version);
-          return false;
+          if (!versions.has(change.serial)) return true;
+          const serverVersion = versions.get(change.serial);
+          if (serverVersion === `${item.id}:${change.serial}`) {
+            if (change.before) versions.set(change.serial, change.before.version);
+            return false;
+          }
+          // Если сервер уже ушёл дальше (изменил другой пост до нашего pull),
+          // не держим завершённую операцию в settled вечно.
+          return serverVersion === change.before?.version;
         });
         if (changes.length) remaining.push(changes.length === item.changes.length ? item : { ...item, changes });
       }

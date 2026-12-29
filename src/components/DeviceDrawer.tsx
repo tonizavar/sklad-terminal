@@ -46,9 +46,11 @@ export function DeviceDrawer({
           <div className="flex justify-between gap-4">
             <dt className="text-muted-foreground">Статус</dt>
             <dd>
-              <span className={cn("status-badge border px-1.5 py-0.5 text-xs font-semibold", st.className)}>
-                {st.label}
-                {debt ? " · просрочен" : ""}
+              <span
+                className={cn("status-badge", debt ? "text-[hsl(var(--st-debt))]" : st.className)}
+                data-status={debt ? "debt" : device.status}
+              >
+                {debt ? "Просрочен" : st.label}
               </span>
             </dd>
           </div>

@@ -1,0 +1,172 @@
+/* Аккуратное новогоднее оформление (включается по сезону или кнопкой в шапке). */
+
+.festive-snow {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 30;
+}
+
+.festive-snow span {
+  position: absolute;
+  top: -12px;
+  border-radius: 999px;
+  background: rgba(235, 244, 255, 0.34);
+  box-shadow: 0 0 6px rgba(210, 232, 255, 0.28);
+  animation-name: festive-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+html[data-theme="light"] .festive-snow span {
+  background: rgba(59, 130, 246, 0.28);
+  box-shadow: 0 0 4px rgba(59, 130, 246, 0.16);
+}
+
+@keyframes festive-fall {
+  0% {
+    transform: translate3d(0, -12px, 0);
+  }
+  50% {
+    transform: translate3d(var(--drift, 14px), 52vh, 0);
+  }
+  100% {
+    transform: translate3d(0, 106vh, 0);
+  }
+}
+
+.festive-garland {
+  position: absolute;
+  inset: auto 0 -4px 0;
+  height: 10px;
+  overflow: hidden;
+  pointer-events: none;
+  display: flex;
+  justify-content: space-around;
+  align-items: flex-start;
+  z-index: 1;
+}
+
+.festive-garland::before {
+  content: "";
+  position: absolute;
+  inset: 1px 0 auto 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(245, 210, 125, 0.28) 20%,
+    rgba(148, 210, 255, 0.24) 50%,
+    rgba(245, 210, 125, 0.28) 80%,
+    transparent
+  );
+}
+
+.festive-bulb {
+  position: relative;
+  width: 5px;
+  height: 5px;
+  margin-top: 2px;
+  border-radius: 999px;
+  animation-name: bulb-breathe;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+.festive-bulb-gold {
+  background: #f6c963;
+  box-shadow: 0 0 7px rgba(246, 201, 99, 0.55);
+}
+
+.festive-bulb-frost {
+  background: #7cc4ff;
+  box-shadow: 0 0 7px rgba(124, 196, 255, 0.5);
+}
+
+.festive-bulb-lime {
+  background: hsl(var(--primary));
+  box-shadow: 0 0 7px hsl(var(--primary) / 0.45);
+}
+
+.festive-bulb-crimson {
+  background: #ef6f7a;
+  box-shadow: 0 0 7px rgba(239, 111, 122, 0.45);
+}
+
+@keyframes bulb-breathe {
+  0%, 100% {
+    opacity: 0.42;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+html[data-festive="on"] .post-banner {
+  position: relative;
+  overflow: hidden;
+}
+
+html[data-festive="on"] .post-banner::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(246, 201, 99, 0.55) 28%,
+    rgba(124, 196, 255, 0.5) 55%,
+    rgba(246, 201, 99, 0.45) 82%,
+    transparent
+  );
+  pointer-events: none;
+}
+
+.festive-year-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(124, 196, 255, 0.34);
+  background: rgba(124, 196, 255, 0.09);
+  color: hsl(var(--st-issued));
+  font: 560 11px var(--mono);
+  letter-spacing: 0.02em;
+}
+
+.festive-toggle[aria-pressed="true"] {
+  color: hsl(var(--st-issued));
+}
+
+.access-caption-festive {
+  gap: 7px;
+  border-color: rgba(167, 227, 74, 0.32);
+}
+
+.access-caption-festive svg {
+  color: #a7e34a;
+  flex-shrink: 0;
+}
+
+@media (max-width: 420px) {
+  .festive-toggle {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .festive-snow span,
+  .festive-bulb {
+    animation: none !important;
+  }
+  .festive-snow span {
+    display: none;
+  }
+  .festive-bulb {
+    opacity: 0.72;
+  }
+}
