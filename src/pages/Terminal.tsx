@@ -16,8 +16,8 @@ import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescript
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { Activity, ArrowDownToLine, ArrowUpRight, ArrowRight, Check, Clock3, Moon, ScanBarcode, Search, Snowflake, Sun, TreePine, X, Zap } from "lucide-react";
-import { newYearCountdownLabel } from "@/components/FestiveLayer";
+import { Activity, ArrowDownToLine, ArrowUpRight, ArrowRight, Check, Clock3, Moon, ScanBarcode, Search, Snowflake, Sun, X, Zap } from "lucide-react";
+import { SplitFlapCountdown } from "@/components/FestiveLayer";
 import { isArchivedBadge, scannerModelForSerial, scannerSerialError, type DeviceChange, type DeviceState, type ScannerModel } from "@contracts/types";
 
 type WorkMode = "issue" | "return";
@@ -598,7 +598,7 @@ export default function Terminal() {
 
   const isDay = currentShift(now) === "День";
   const ShiftIcon = isDay ? Sun : Moon;
-  const countdown = newYearCountdownLabel(now);
+  const festiveOn = document.documentElement.dataset.festive === "on";
   const holderDevice = mode.kind === "issue" ? findHolderDevice(holder, mode.device.serial) : undefined;
   const holderSearchResults = useMemo(() => {
     const query = normalizeScan(holderSearch);
@@ -703,25 +703,22 @@ export default function Terminal() {
       <section className="scan-workspace" data-work-mode={workMode} aria-label="Сканирование">
           <div className="post-banner">
             <div className="post-heading">
+              {festiveOn && <span className="express-kicker">Платформа №1 · Новогодний экспресс</span>}
               <h1>Рабочий пост</h1>
               <span className="shift-line">
                 <ShiftIcon size={14} aria-hidden />
                 <span>{isDay ? "Дневная смена" : "Ночная смена"}</span>
                 <span className="shift-hours">· {isDay ? "04:00 – 16:00" : "16:00 – 04:00"}</span>
               </span>
-              {document.documentElement.dataset.festive === "on" && (
-                <span className="festive-year-pill" aria-hidden="true">
-                  <TreePine size={13} />
-                  <span className="festive-label-full">{countdown.full}</span>
-                  <span className="festive-label-short">{countdown.short}</span>
-                </span>
-              )}
             </div>
-            <span className="connection-badge" data-state={connectionState} role="status" aria-atomic="true"
-              title="Связь с общей базой и очередь операций">
-              <span className="pulse-dot" aria-hidden />
-              {connectionText}
-            </span>
+            <div className="post-banner-right">
+              {festiveOn && <SplitFlapCountdown serverNow={serverNow} compact />}
+              <span className="connection-badge" data-state={connectionState} role="status" aria-atomic="true"
+                title="Связь с общей базой и очередь операций">
+                <span className="pulse-dot" aria-hidden />
+                {connectionText}
+              </span>
+            </div>
           </div>
 
           <div className="mobile-scan-switch" role="group" aria-label="Режим сканирования">

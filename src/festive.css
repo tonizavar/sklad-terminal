@@ -1,5 +1,145 @@
-/* Новогоднее оформление: включается с 20 декабря по 15 января и кнопкой снежинки в шапке. */
+/* «Новогодний Экспресс»: активен при html[data-festive="on"] (с 20 декабря по 15 января и по кнопке снежинки). */
 
+/* Тёмная палитра «Новогодний Экспресс» (винное купе + тёплые лампы Эдисона) */
+html[data-festive="on"][data-theme="studio"] {
+  --background: 338 35% 7.2%;
+  --foreground: 18 100% 97%;
+  --card: 339 33% 11.5%;
+  --card-foreground: var(--foreground);
+  --popover: 339 32% 14.5%;
+  --popover-foreground: var(--foreground);
+  --primary: 36 100% 65%;
+  --primary-foreground: 342 38% 10%;
+  --primary-hover: #ffd166;
+  --secondary: 340 28% 18%;
+  --secondary-foreground: var(--foreground);
+  --muted: 339 26% 15%;
+  --muted-foreground: 342 22% 76%;
+  --accent: 340 28% 21%;
+  --accent-foreground: var(--foreground);
+  --border: 34 40% 24%;
+  --border-strong: 36 42% 33%;
+  --input: 35 34% 28%;
+  --ring: var(--primary);
+  --st-free: 148 64% 62%;
+  --st-issued: 38 98% 68%;
+  --st-repair: 26 96% 68%;
+  --st-debt: 352 96% 74%;
+  --surface-header: #1d0e14;
+  --surface-input: #14080d;
+  --surface-elevated: #28141b;
+  --surface-table-head: #211016;
+  --surface-row-hover: #2d171f;
+  --surface-subtle: #1c0e13;
+  --surface-chip: #331921;
+  --surface-control: #241218;
+  --text-strong: #fff6f2;
+  --text-body: #ecd9df;
+  --text-muted-soft: #b898a3;
+  --hover-tint: rgba(255, 184, 77, 0.045);
+  --row-divider: rgba(255, 184, 77, 0.11);
+  --warn-bg: #2c1e12;
+  --warn-fg: #ffd992;
+  --update-bg: #2f1a18;
+  --update-fg: #fff1dc;
+  --kbd-bg: #321821;
+  --kbd-border: #55303b;
+  --kbd-fg: #f1cf9f;
+  --selection-bg: #ffb84d;
+  --selection-fg: #241016;
+}
+
+/* Светлая палитра «Дневной Экспресс» (тёплый крем + праздничный бордо + золото) */
+html[data-festive="on"][data-theme="light"] {
+  --background: 28 38% 97%;
+  --foreground: 340 36% 12%;
+  --card: 0 0% 100%;
+  --card-foreground: var(--foreground);
+  --popover: 0 0% 100%;
+  --popover-foreground: var(--foreground);
+  --primary: 350 72% 40%;
+  --primary-foreground: 0 0% 100%;
+  --primary-hover: #991b2e;
+  --secondary: 28 30% 92%;
+  --secondary-foreground: var(--foreground);
+  --muted: 28 28% 93%;
+  --muted-foreground: 340 16% 36%;
+  --accent: 32 45% 91%;
+  --accent-foreground: var(--foreground);
+  --border: 30 28% 85%;
+  --border-strong: 30 26% 74%;
+  --input: 30 26% 78%;
+  --ring: var(--primary);
+  --st-free: 152 68% 30%;
+  --st-issued: 32 88% 36%;
+  --st-repair: 24 90% 38%;
+  --st-debt: 352 78% 44%;
+  --surface-header: #fffaf5;
+  --surface-input: #ffffff;
+  --surface-elevated: #fff6ed;
+  --surface-table-head: #f8efe6;
+  --surface-row-hover: #f9f1e8;
+  --surface-subtle: #f7efe7;
+  --surface-chip: #f2e5d8;
+  --surface-control: #fffaf5;
+  --text-strong: #241118;
+  --text-body: #3e222c;
+  --text-muted-soft: #755862;
+  --hover-tint: rgba(180, 48, 66, 0.04);
+  --row-divider: rgba(120, 62, 42, 0.1);
+  --warn-bg: #fff4dd;
+  --warn-fg: #7a4b00;
+  --update-bg: #fdecef;
+  --update-fg: #6b1523;
+  --kbd-bg: #f5ebe0;
+  --kbd-border: #d9c5b2;
+  --kbd-fg: #5e3b30;
+  --selection-bg: #ffd166;
+  --selection-fg: #241016;
+}
+
+/* Тёплое свечение купе на фоне */
+html[data-festive="on"][data-theme="studio"] body {
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 184, 77, 0.14), transparent 42%),
+    radial-gradient(ellipse at 0% 100%, rgba(178, 34, 52, 0.2), transparent 48%),
+    #190c11;
+  background-attachment: fixed;
+}
+
+html[data-festive="on"][data-theme="light"] body {
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 209, 102, 0.22), transparent 44%),
+    radial-gradient(ellipse at 100% 100%, rgba(217, 56, 74, 0.08), transparent 46%),
+    #fbf7f3;
+  background-attachment: fixed;
+}
+
+/* Леденцовая полоска */
+.candy-stripe {
+  height: 3px;
+  width: 100%;
+  background: repeating-linear-gradient(
+    -55deg,
+    #d9384a 0px,
+    #d9384a 10px,
+    #fff4ea 10px,
+    #fff4ea 18px
+  );
+}
+
+.candy-stripe-top {
+  display: none;
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 32;
+}
+
+html[data-festive="on"] .candy-stripe-top {
+  display: block;
+}
+
+/* Снегопад */
 .festive-snow {
   position: fixed;
   inset: 0;
@@ -12,8 +152,8 @@
   position: absolute;
   top: -14px;
   border-radius: 999px;
-  background: rgba(235, 244, 255, 0.72);
-  box-shadow: 0 0 8px rgba(190, 226, 255, 0.45);
+  background: rgba(255, 240, 214, 0.65);
+  box-shadow: 0 0 8px rgba(255, 209, 102, 0.35);
   animation-name: festive-fall;
   animation-timing-function: linear;
   animation-iteration-count: infinite;
@@ -24,8 +164,8 @@
   position: absolute;
   top: -24px;
   line-height: 1;
-  color: rgba(220, 238, 255, 0.85);
-  text-shadow: 0 0 8px rgba(124, 196, 255, 0.45);
+  color: rgba(255, 232, 194, 0.72);
+  text-shadow: 0 0 8px rgba(255, 184, 77, 0.38);
   animation-name: festive-fall-spin;
   animation-timing-function: linear;
   animation-iteration-count: infinite;
@@ -33,44 +173,32 @@
 }
 
 html[data-theme="light"] .festive-snow-dot {
-  background: rgba(59, 130, 246, 0.45);
-  box-shadow: 0 0 6px rgba(59, 130, 246, 0.2);
+  background: rgba(185, 62, 76, 0.32);
+  box-shadow: 0 0 5px rgba(217, 56, 74, 0.14);
 }
 
 html[data-theme="light"] .festive-snow-glyph {
-  color: rgba(37, 99, 235, 0.42);
+  color: rgba(180, 120, 32, 0.45);
   text-shadow: none;
 }
 
 @keyframes festive-fall {
-  0% {
-    transform: translate3d(0, -14px, 0);
-  }
-  50% {
-    transform: translate3d(var(--drift, 16px), 52vh, 0);
-  }
-  100% {
-    transform: translate3d(0, 106vh, 0);
-  }
+  0% { transform: translate3d(0, -14px, 0); }
+  50% { transform: translate3d(var(--drift, 16px), 52vh, 0); }
+  100% { transform: translate3d(0, 106vh, 0); }
 }
 
 @keyframes festive-fall-spin {
-  0% {
-    transform: translate3d(0, -24px, 0) rotate(0deg);
-  }
-  50% {
-    transform: translate3d(var(--drift, 20px), 52vh, 0) rotate(180deg);
-  }
-  100% {
-    transform: translate3d(0, 106vh, 0) rotate(360deg);
-  }
+  0% { transform: translate3d(0, -24px, 0) rotate(0deg); }
+  50% { transform: translate3d(var(--drift, 20px), 52vh, 0) rotate(180deg); }
+  100% { transform: translate3d(0, 106vh, 0) rotate(360deg); }
 }
 
-/* Волнистая SVG-гирлянда под шапкой */
+/* Волнистая винтажная SVG-гирлянда */
 .festive-garland {
   position: absolute;
-  inset: auto 0 -19px 0;
-  height: 26px;
+  inset: auto 0 -20px 0;
+  height: 28px;
   overflow: hidden;
   pointer-events: none;
   z-index: 2;
@@ -79,15 +207,15 @@ html[data-theme="light"] .festive-snow-glyph {
 .festive-garland svg {
   display: block;
   width: 100%;
-  height: 26px;
+  height: 28px;
 }
 
 .festive-wire {
-  color: rgba(148, 163, 184, 0.42);
+  color: rgba(255, 209, 102, 0.45);
 }
 
 html[data-theme="light"] .festive-wire {
-  color: rgba(71, 85, 105, 0.35);
+  color: rgba(130, 74, 48, 0.38);
 }
 
 .festive-svg-bulb {
@@ -97,24 +225,15 @@ html[data-theme="light"] .festive-wire {
 }
 
 @keyframes bulb-breathe {
-  0%, 100% {
-    opacity: 0.48;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-/* Гирлянда сверху на экране входа / регистрации */
-.access-layout {
-  position: relative;
+  0%, 100% { opacity: 0.46; }
+  50% { opacity: 1; }
 }
 
 .festive-garland-top {
   display: none;
   position: fixed;
-  inset: 0 0 auto 0;
-  height: 26px;
+  inset: 3px 0 auto 0;
+  height: 28px;
   z-index: 25;
 }
 
@@ -122,21 +241,7 @@ html[data-festive="on"] .festive-garland-top {
   display: block;
 }
 
-/* Тёплые новогодние блики боке на фото экрана входа */
-.access-bokeh {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: -1;
-  background:
-    radial-gradient(circle at 18% 72%, rgba(255, 209, 102, 0.16) 0%, transparent 18%),
-    radial-gradient(circle at 38% 22%, rgba(103, 213, 255, 0.14) 0%, transparent 22%),
-    radial-gradient(circle at 76% 18%, rgba(255, 209, 102, 0.15) 0%, transparent 16%),
-    radial-gradient(circle at 82% 76%, rgba(163, 230, 53, 0.11) 0%, transparent 20%),
-    radial-gradient(circle at 60% 44%, rgba(255, 92, 114, 0.09) 0%, transparent 15%);
-}
-
-/* Колпак Санты на логотипе (не влияет на ширину шапки) */
+/* Колпак Санты на логотипе */
 .brand-mark {
   position: relative;
   display: inline-flex;
@@ -154,21 +259,168 @@ html[data-festive="on"] .festive-garland-top {
   height: 17px;
   pointer-events: none;
   transform: rotate(-14deg);
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.4));
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
 }
 
 html[data-festive="on"] .santa-hat {
   display: block;
 }
 
-/* Морозная шапка и северное сияние на рабочем посту */
+/* Табло-флип с отсчётом до 2027 */
+.split-flap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--mono);
+}
+
+.flap-tile {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 50px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #321620 0%, #2d141c 48%, #18090e 50%, #271119 100%);
+  border: 1px solid rgba(255, 184, 77, 0.34);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 4px 10px rgba(0, 0, 0, 0.35);
+}
+
+.split-flap-compact .flap-tile {
+  min-width: 40px;
+  padding: 4px 6px;
+  border-radius: 8px;
+}
+
+.flap-num {
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1;
+  color: #ffd166;
+}
+
+.split-flap-compact .flap-num {
+  font-size: 14px;
+}
+
+.flap-unit {
+  margin-top: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  color: #d6bcc4;
+  letter-spacing: 0.04em;
+}
+
+.split-flap-compact .flap-unit {
+  font-size: 9px;
+  margin-top: 2px;
+}
+
+.flap-arrived {
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 650;
+  color: #ffd166;
+  padding-inline: 6px;
+}
+
+html[data-theme="light"] .flap-tile {
+  background: linear-gradient(180deg, #fffaf4 0%, #fff4e8 48%, #e9d9c8 50%, #f8ede1 100%);
+  border-color: rgba(178, 34, 52, 0.25);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 6px rgba(100, 30, 40, 0.08);
+}
+
+html[data-theme="light"] .flap-num {
+  color: #a61e31;
+}
+
+html[data-theme="light"] .flap-unit {
+  color: #6e4e58;
+}
+
+/* Экран входа: Экспресс */
+.access-bokeh {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background:
+    radial-gradient(circle at 18% 72%, rgba(255, 184, 77, 0.22) 0%, transparent 20%),
+    radial-gradient(circle at 38% 22%, rgba(217, 56, 74, 0.16) 0%, transparent 24%),
+    radial-gradient(circle at 76% 18%, rgba(255, 209, 102, 0.18) 0%, transparent 18%),
+    radial-gradient(circle at 82% 76%, rgba(110, 231, 183, 0.12) 0%, transparent 20%);
+}
+
+html[data-festive="on"] .access-photo::before {
+  background: linear-gradient(
+    175deg,
+    rgba(25, 12, 17, 0.88),
+    rgba(36, 15, 22, 0.65) 48%,
+    rgba(25, 12, 17, 0.9)
+  );
+}
+
+html[data-festive="on"] .access-title em {
+  color: #ffd166;
+}
+
+html[data-festive="on"] .access-photo .brand svg {
+  color: #ffd166;
+}
+
+.express-login-kicker {
+  margin-top: clamp(28px, 6dvh, 72px);
+  font: 600 12px var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #ffd166;
+}
+
+html[data-festive="on"] .express-login-kicker + .access-title {
+  margin-top: 10px;
+}
+
+.express-login-countdown {
+  margin-top: 24px;
+}
+
+.access-caption-festive {
+  gap: 8px;
+  border-color: rgba(255, 184, 77, 0.42);
+  background: linear-gradient(120deg, rgba(44, 19, 27, 0.82), rgba(29, 12, 18, 0.82));
+  color: #fff6f2;
+}
+
+.access-caption-festive svg {
+  color: #ffd166;
+  flex-shrink: 0;
+}
+
+/* Рабочий пост: заголовок + табло */
+.express-kicker {
+  font: 600 11px var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: hsl(var(--primary));
+  width: 100%;
+}
+
+.post-banner-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-left: auto;
+}
+
 html[data-festive="on"] .post-banner {
   position: relative;
-  overflow: hidden;
-  border-color: rgba(124, 196, 255, 0.25);
+  border-color: hsl(var(--border-strong));
   background:
-    radial-gradient(ellipse at 12% 0%, rgba(124, 196, 255, 0.13), transparent 52%),
-    radial-gradient(ellipse at 88% 100%, rgba(255, 209, 102, 0.1), transparent 48%),
+    radial-gradient(ellipse at 10% 0%, hsl(var(--primary) / 0.14), transparent 52%),
+    radial-gradient(ellipse at 92% 100%, rgba(217, 56, 74, 0.12), transparent 50%),
     var(--panel);
 }
 
@@ -177,27 +429,39 @@ html[data-festive="on"] .post-banner::before {
   position: absolute;
   inset: 0 0 auto 0;
   height: 2px;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(255, 209, 102, 0.72) 22%,
-    rgba(124, 196, 255, 0.72) 52%,
-    rgba(163, 230, 53, 0.6) 78%,
-    transparent
-  );
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: linear-gradient(90deg, #d9384a, #ffd166 50%, #34d399);
   pointer-events: none;
 }
 
-/* Лёгкий иней на верхнем крае рабочих панелей (без overflow: hidden, чтобы не резать выпадающие подсказки) */
-html[data-festive="on"] .scan-panel,
-html[data-festive="on"] .fleet-panel {
+/* Леденцовые верхние полосы на окнах выдачи / приёмки (без overflow: hidden!) */
+html[data-festive="on"] .scan-panel {
   position: relative;
-  box-shadow: inset 0 1px 0 rgba(210, 236, 255, 0.22);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.2);
 }
 
-html[data-theme="light"][data-festive="on"] .scan-panel,
-html[data-theme="light"][data-festive="on"] .fleet-panel {
-  box-shadow: inset 0 2px 0 rgba(125, 185, 255, 0.35);
+html[data-theme="light"][data-festive="on"] .scan-panel {
+  box-shadow: 0 8px 22px rgba(90, 40, 30, 0.06);
+}
+
+html[data-festive="on"] .scan-panel-issue::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: repeating-linear-gradient(-55deg, #d9384a 0px, #d9384a 10px, #fff4ea 10px, #fff4ea 18px);
+  pointer-events: none;
+}
+
+html[data-festive="on"] .scan-panel-return::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: linear-gradient(90deg, #34d399, #ffb84d);
+  pointer-events: none;
 }
 
 .panel-frost-mark {
@@ -205,8 +469,8 @@ html[data-theme="light"][data-festive="on"] .fleet-panel {
   position: absolute;
   right: 12px;
   bottom: 8px;
-  opacity: 0.065;
-  color: hsl(var(--st-issued));
+  opacity: 0.07;
+  color: hsl(var(--primary));
   pointer-events: none;
 }
 
@@ -214,51 +478,55 @@ html[data-festive="on"] .panel-frost-mark {
   display: block;
 }
 
-.festive-year-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 209, 102, 0.38);
-  background: linear-gradient(120deg, rgba(255, 209, 102, 0.14), rgba(163, 230, 53, 0.08));
-  color: #f6c963;
-  font: 600 12px var(--sans);
-  letter-spacing: -0.01em;
+/* 3-зонный пульт на широких экранах: реестр слева + живая лента смены справа */
+@media (min-width: 1280px) {
+  html[data-festive="on"] .fleet-column {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    align-items: start;
+  }
+  html[data-festive="on"] .recent-panel {
+    position: sticky;
+    top: 84px;
+    max-height: calc(100dvh - 108px);
+    display: flex;
+    flex-direction: column;
+  }
+  html[data-festive="on"] .recent-panel .recent-list {
+    max-height: none;
+    flex: 1;
+  }
+  html[data-festive="on"] .recent-action .font-mono {
+    display: block;
+    min-width: 0;
+    margin-right: 0;
+    margin-bottom: 2px;
+  }
+  html[data-festive="on"] .recent-item {
+    display: grid;
+    gap: 3px;
+  }
 }
 
-html[data-theme="light"] .festive-year-pill {
-  color: #8a5a00;
-  border-color: rgba(217, 155, 26, 0.42);
-  background: linear-gradient(120deg, rgba(255, 209, 102, 0.24), rgba(22, 163, 74, 0.08));
-}
-
-.festive-label-short {
-  display: none;
-}
-
+/* Праздничная отметка в шапке */
 .festive-toggle[aria-pressed="true"] {
-  color: hsl(var(--st-issued));
+  color: hsl(var(--primary));
 }
 
-.access-caption-festive {
-  gap: 8px;
-  border-color: rgba(255, 209, 102, 0.42);
-  background: linear-gradient(120deg, rgba(16, 26, 20, 0.78), rgba(12, 20, 30, 0.78));
-  color: #f8fafc;
-}
-
-.access-caption-festive svg {
-  color: #ffd166;
-  flex-shrink: 0;
+@media (max-width: 880px) {
+  .express-login-kicker {
+    margin-top: 12px;
+    font-size: 10px;
+  }
+  .express-login-countdown {
+    display: none;
+  }
 }
 
 @media (max-width: 640px) {
-  .festive-label-full {
-    display: none;
-  }
-  .festive-label-short {
-    display: inline;
+  .post-banner-right {
+    width: 100%;
+    margin-left: 0;
+    justify-content: space-between;
   }
   .festive-garland,
   .festive-garland svg,
@@ -269,10 +537,16 @@ html[data-theme="light"] .festive-year-pill {
     inset: auto 0 -14px 0;
   }
   .panel-frost-mark {
-    width: 34px;
-    height: 34px;
+    width: 32px;
+    height: 32px;
     right: 8px;
     bottom: 6px;
+  }
+}
+
+@media (max-width: 460px) {
+  .flap-tile-sec {
+    display: none;
   }
 }
 
@@ -293,6 +567,6 @@ html[data-theme="light"] .festive-year-pill {
     display: none;
   }
   .festive-svg-bulb {
-    opacity: 0.82;
+    opacity: 0.85;
   }
 }
