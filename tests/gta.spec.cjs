@@ -1231,3 +1231,100 @@ test('подтверждение заявки и переименование п
   await renameDialog.getByRole('button', { name: 'Сохранить' }).click();
   await expect(renameDialog).toHaveCount(0);
 });
+
+test.describe('новогоднее оформление', () => {
+  // Границы сезона не зависят от часового пояса браузера.
+  test.use({ timezoneId: 'America/New_York', reducedMotion: 'reduce' });
+
+  test('включается 20 декабря в полночь по Москве без перезагрузки', async ({ page, context, baseURL }) => {
+    await page.clock.install({ time: new Date('2027-12-19T20:59:50Z') });
+    await synthetic(context, baseURL);
+    await page.goto(terminal);
+    const id = page.getByLabel('ID сотрудника');
+    await id.fill('QA01');
+    await expect(page.locator('html')).toHaveAttribute('data-festive', 'off');
+    await page.clock.fastForward(12000);
+    await expect(page.getByText('До 2028 года')).toBeVisible();
+    await expect(page.getByRole('timer')).toBeVisible();
+    await expect(id).toHaveValue('QA01');
+    await expect(id).toBeFocused();
+  });
+
+  test('таймер сменяется поздравлением в Новый год, анимацию можно ограничить', async ({ page, context, baseURL }) => {
+    await page.clock.install({ time: new Date('2026-12-31T20:59:50Z') });
+    await synthetic(context, baseURL);
+    await page.goto(terminal);
+    await expect(page.getByText('До 2027 года')).toBeVisible();
+    await expect(page.getByRole('timer')).toBeVisible();
+    await expect(page.locator('.winter-flurries')).toBeHidden();
+    await expect(page.locator('.winter-bulb').first()).toHaveCSS('animation-name', 'none');
+    await page.clock.fastForward(12000);
+    await expect(page.getByRole('timer')).toHaveCount(0);
+    await expect(page.getByRole('img', { name: 'С Новым 2027 годом!' })).toBeVisible();
+    await expect(page.locator('.winter-scene')).toHaveCSS('pointer-events', 'none');
+  });
+
+  test('в конце 15 января не пропадает начатый скан и не меняется фокус', async ({ page, context, baseURL }) => {
+    const serverTime = '2027-01-15T20:59:50Z';
+    await page.clock.install({ time: new Date('2027-03-08T10:00:00Z') });
+    const writes = await startPost({ page, context, baseURL }, { serverTime });
+    const input = page.locator('#scanner-input-issue');
+    await input.fill('12345');
+    await expect(page.getByRole('img', { name: 'С Новым 2027 годом!' })).toBeVisible();
+    await page.clock.fastForward(12000);
+    await expect(page.locator('html')).toHaveAttribute('data-festive', 'off');
+    await expect(page.locator('.winter-scene')).toHaveCount(0);
+    await expect(input).toHaveValue('12345');
+    await expect(input).toBeFocused();
+    expect(writes).toEqual([]);
+  });
+
+  test('кнопка на входе сохраняет выбор, переключение на посту не отправляет скан', async ({ page, context, baseURL }) => {
+    const serverTime = '2027-01-02T11:00:00Z';
+    await page.clock.install({ time: new Date(serverTime) });
+    const writes = await synthetic(context, baseURL, { serverTime });
+    await page.goto(terminal);
+    const toggle = page.getByRole('button', { name: 'Новогоднее оформление' });
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await toggle.click();
+    await page.reload();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('.winter-scene')).toHaveCount(0);
+    await page.evaluate(() => localStorage.setItem('sklad.session', 'synthetic-token'));
+    await page.goto(terminal);
+    const input = page.locator('#scanner-input-issue');
+    await input.fill('12345');
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await toggle.click();
+    await page.getByRole('button', { name: 'Переключить тему' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await expect(page.locator('.post-banner .winter-scene')).toBeVisible();
+    await expect(page.locator('.connection-badge')).toBeVisible();
+    await expect(input).toHaveValue('12345');
+    expect(await page.evaluate(() => localStorage.getItem('sklad.festive'))).toBeNull();
+    expect(writes).toEqual([]);
+  });
+
+  test('панорама не перекрывает поля и статус на телефоне и на компьютере', async ({ page, context, baseURL }) => {
+    await startPost({ context, page, baseURL }, { role: 'owner', serverTime: '2027-01-02T11:00:00Z' });
+    for (const width of [320, 390, 540, 768, 1024, 1366, 1920]) {
+      await page.setViewportSize({ width, height: 768 });
+      await expect(page.locator('.winter-greeting')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Новогоднее оформление' })).toBeInViewport();
+      const geometry = await page.evaluate(async () => {
+        await document.fonts.ready;
+        const box = selector => document.querySelector(selector).getBoundingClientRect();
+        const greeting = box('.winter-greeting'), status = box('.connection-badge');
+        const scan = box('#scanner-input-issue'), banner = box('.post-banner');
+        return {
+          fits: document.documentElement.scrollWidth <= innerWidth,
+          inside: [greeting, status].every(r => r.left >= banner.left && r.right <= banner.right &&
+            r.top >= banner.top && r.bottom <= banner.bottom),
+          separate: greeting.left >= status.right || greeting.top >= status.bottom,
+          clear: scan.top >= banner.bottom,
+        };
+      });
+      expect(geometry, String(width)).toEqual({ fits: true, inside: true, separate: true, clear: true });
+    }
+  });
+});
