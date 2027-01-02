@@ -7,7 +7,7 @@ import { useFleet, type FleetDevice } from "@/hooks/useFleet";
 import { useSession } from "@/lib/session";
 import { useOperationQueue } from "@/lib/operationQueue";
 import { beep, currentShift, elapsedLabel, formatTime, fromRussianKeyboardLayout, isDebt } from "@/lib/terminal";
-import { SOUND_KEY } from "@/App";
+import { SOUND_KEY, useAppearance } from "@/lib/season";
 import { FleetTable } from "@/components/FleetTable";
 import { DeviceDrawer, type DrawerAction } from "@/components/DeviceDrawer";
 import { HolderInput } from "@/components/HolderInput";
@@ -16,8 +16,8 @@ import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescript
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { Activity, ArrowDownToLine, ArrowUpRight, ArrowRight, Check, Clock3, Moon, ScanBarcode, Search, Snowflake, Sun, X, Zap } from "lucide-react";
-import { SplitFlapCountdown } from "@/components/FestiveLayer";
+import { Activity, ArrowDownToLine, ArrowUpRight, ArrowRight, Check, Clock3, Moon, ScanBarcode, Search, Sun, X, Zap } from "lucide-react";
+import { Ornaments, WinterGreeting, WinterScene } from "@/components/FestiveLayer";
 import { isArchivedBadge, scannerModelForSerial, scannerSerialError, type DeviceChange, type DeviceState, type ScannerModel } from "@contracts/types";
 
 type WorkMode = "issue" | "return";
@@ -598,7 +598,7 @@ export default function Terminal() {
 
   const isDay = currentShift(now) === "День";
   const ShiftIcon = isDay ? Sun : Moon;
-  const festiveOn = document.documentElement.dataset.festive === "on";
+  const { festive } = useAppearance();
   const holderDevice = mode.kind === "issue" ? findHolderDevice(holder, mode.device.serial) : undefined;
   const holderSearchResults = useMemo(() => {
     const query = normalizeScan(holderSearch);
@@ -702,8 +702,8 @@ export default function Terminal() {
     }>
       <section className="scan-workspace" data-work-mode={workMode} aria-label="Сканирование">
           <div className="post-banner">
+            {festive && <><WinterScene /><Ornaments /></>}
             <div className="post-heading">
-              {festiveOn && <span className="express-kicker">Платформа №1 · Новогодний экспресс</span>}
               <h1>Рабочий пост</h1>
               <span className="shift-line">
                 <ShiftIcon size={14} aria-hidden />
@@ -712,7 +712,7 @@ export default function Terminal() {
               </span>
             </div>
             <div className="post-banner-right">
-              {festiveOn && <SplitFlapCountdown serverNow={serverNow} compact />}
+              {festive && <WinterGreeting />}
               <span className="connection-badge" data-state={connectionState} role="status" aria-atomic="true"
                 title="Связь с общей базой и очередь операций">
                 <span className="pulse-dot" aria-hidden />
@@ -757,7 +757,6 @@ export default function Terminal() {
                   )}
                   aria-label={isIssue ? "Окно выдачи" : "Окно приёмки"}
                 >
-                  <Snowflake className="panel-frost-mark" size={44} aria-hidden />
                   <div className="scan-pane-heading">
                     <span className="scan-pane-icon" aria-hidden>
                       {isIssue ? <ArrowUpRight size={23} /> : <ArrowDownToLine size={21} />}

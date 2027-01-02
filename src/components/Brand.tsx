@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
-import { Clock3, Monitor, Sparkles } from "lucide-react";
+import { Clock3, Monitor } from "lucide-react";
 import { getTerminalId } from "@/lib/session";
-import { FestiveGarland, isFestiveSeason, SantaHat, SplitFlapCountdown } from "@/components/FestiveLayer";
+import { useAppearance } from "@/lib/season";
+import { AppearanceControls, Ornaments, SantaHat, WinterGreeting, WinterLights, WinterScene } from "@/components/FestiveLayer";
 
 export function Brand() {
+  const { festive } = useAppearance();
   return (
     <span className="brand">
       <span className="brand-mark">
@@ -12,7 +14,7 @@ export function Brand() {
             stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
           <path d="M10 12h4v16h-4zm7 0h2v16h-2zm5 0h5v16h-5zm8 0h1v16h-1z" fill="currentColor" />
         </svg>
-        <SantaHat />
+        {festive && <SantaHat />}
       </span>
       Склад
     </span>
@@ -20,33 +22,17 @@ export function Brand() {
 }
 
 export function AccessLayout({ children }: { children: ReactNode }) {
-  const festive = isFestiveSeason();
+  const { festive } = useAppearance();
   return (
     <main className="access-layout">
-      <div className="candy-stripe candy-stripe-top" aria-hidden="true" />
-      <FestiveGarland className="festive-garland-top" />
       <div className="access-photo">
-        {festive && <div className="access-bokeh" aria-hidden="true" />}
+        {festive && <><WinterScene /><WinterLights /><Ornaments /></>}
         <Brand />
-        {festive && <div className="express-login-kicker">Новогодний экспресс · Билет на смену</div>}
-        <div className="access-title">Складской<br /><em>терминал</em></div>
-        {festive && (
-          <div className="express-login-countdown">
-            <SplitFlapCountdown />
-          </div>
-        )}
-        <div className={festive ? "access-caption access-caption-festive" : "access-caption"}>
-          {festive ? (
-            <>
-              <Sparkles size={14} aria-hidden />
-              С наступающим 2027 · Учёт и выдача сканеров
-            </>
-          ) : (
-            "Учёт и выдача сканеров"
-          )}
-        </div>
+        {festive ? <WinterGreeting /> : <div className="access-title">Складской<br /><em>терминал</em></div>}
+        <div className="access-caption">Учёт и выдача сканеров</div>
       </div>
       <section className="access-side">
+        <div className="access-appearance"><AppearanceControls /></div>
         <div className="access-content">{children}</div>
         <div className="access-meta">
           <span><Monitor size={15} aria-hidden />Пост · {getTerminalId().slice(0, 13)}</span>

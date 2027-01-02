@@ -40,7 +40,7 @@ export default defineConfig({
           "icon-192.png", "icon-512.png", "icon-maskable-512.png",
           "fonts/onest-cyrillic.woff2", "fonts/onest-latin.woff2",
           "fonts/jetbrains-mono-cyrillic.woff2", "fonts/jetbrains-mono-latin.woff2",
-          ...Object.keys(bundle).filter((file) => /\.(?:js|css)$/.test(file)),
+          ...Object.keys(bundle).filter((file) => /\.(?:js|css|webp)$/.test(file)),
         ];
         const worker = readFileSync(path.join(__dirname, "scripts/service-worker.js"), "utf8")
           .replace('"sklad-pages-terminal-__BUILD_ID__"', JSON.stringify("sklad-pages-terminal-" + buildId))

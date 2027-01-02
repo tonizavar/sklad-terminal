@@ -1,9 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { UpdateNotice } from "@/components/UpdateNotice";
 import { Brand } from "@/components/Brand";
-import { FESTIVE_KEY, FestiveGarland, FestiveSnow, readInitialFestive } from "@/components/FestiveLayer";
+import { AppearanceControls, WinterLights } from "@/components/FestiveLayer";
+import {
+  AppearanceContext, FESTIVE_KEY, SOUND_KEY, THEME_KEY, paintAppearance,
+  readFestive, readTheme, seasonAt, useAppearance,
+} from "@/lib/season";
 import { Toaster } from "@/components/ui/sonner";
 import { SessionProvider } from "@/lib/SessionProvider";
 import { useSession } from "@/lib/session";
@@ -27,23 +31,13 @@ import {
   DatabaseBackup,
   LayoutDashboard,
   LogOut,
-  Moon,
   Package,
-  Snowflake,
-  Sun,
   TimerReset,
   ScrollText,
   Users,
   Volume2,
   VolumeX,
 } from "lucide-react";
-export const SOUND_KEY = "sklad.sound";
-export const THEME_KEY = "sklad.theme";
-type AppTheme = "studio" | "light";
-
-function readInitialTheme(): AppTheme {
-  return localStorage.getItem(THEME_KEY) === "light" ? "light" : "studio";
-}
 
 function Clock() {
   const { serverNow } = useSession();
@@ -60,19 +54,8 @@ function Clock() {
   );
 }
 
-function Shell({
-  children,
-  theme,
-  onToggleTheme,
-  festive,
-  onToggleFestive,
-}: {
-  children: React.ReactNode;
-  theme: AppTheme;
-  onToggleTheme: () => void;
-  festive: boolean;
-  onToggleFestive: () => void;
-}) {
+function Shell({ children }: { children: React.ReactNode }) {
+  const { festive } = useAppearance();
   const { profile, logout } = useSession();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -115,7 +98,6 @@ function Shell({
   return (
     <div className="app-shell">
       <header className="shell-header">
-        {festive && <div className="candy-stripe" aria-hidden="true" />}
         <div className="shell-header-inner">
           <NavLink to="/" end className="shell-brand" aria-label="Склад, рабочий пост"><Brand /></NavLink>
           <nav className="shell-nav" aria-label="Разделы терминала">
@@ -154,25 +136,7 @@ function Shell({
           </nav>
           <div className="shell-tools">
             <Clock />
-            <button
-              type="button"
-              onClick={onToggleFestive}
-              aria-pressed={festive}
-              className="tool-button festive-toggle flex h-10 w-10 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
-              aria-label="Новогоднее оформление"
-              title={festive ? "Выключить новогоднее оформление" : "Включить новогоднее оформление"}
-            >
-              <Snowflake size={17} />
-            </button>
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              className="tool-button flex h-10 w-10 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
-              aria-label="Переключить тему"
-              title={theme === "light" ? "Тёмная тема" : "Светлая тема"}
-            >
-              {theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
-            </button>
+            <AppearanceControls />
             <button
               type="button"
               onClick={() => {
@@ -205,8 +169,8 @@ function Shell({
             </button>
           </div>
         </div>
-        {festive && <FestiveGarland />}
       </header>
+      {festive && pathname !== "/" && <WinterLights />}
       <main className="shell-main" data-section={pathname.slice(1) || "post"}>
         {showHeading && <h1 className="section-title">{pageTitle}</h1>}
         {pendingCount > 0 && (
@@ -250,45 +214,21 @@ function Boot() {
   );
 }
 
-function Guard({
-  children,
-  theme,
-  onToggleTheme,
-  festive,
-  onToggleFestive,
-}: {
-  children: React.ReactNode;
-  theme: AppTheme;
-  onToggleTheme: () => void;
-  festive: boolean;
-  onToggleFestive: () => void;
-}) {
+function Guard({ children }: { children: React.ReactNode }) {
   const { profile, loading } = useSession();
   if (loading) return <Boot />;
   if (!profile) return <Navigate to="/login" replace />;
   if (profile.mustChangePin) return <Navigate to="/change-pin" replace />;
-  return <Shell theme={theme} onToggleTheme={onToggleTheme} festive={festive} onToggleFestive={onToggleFestive}>{children}</Shell>;
+  return <Shell>{children}</Shell>;
 }
 
-function OwnerGuard({
-  children,
-  theme,
-  onToggleTheme,
-  festive,
-  onToggleFestive,
-}: {
-  children: React.ReactNode;
-  theme: AppTheme;
-  onToggleTheme: () => void;
-  festive: boolean;
-  onToggleFestive: () => void;
-}) {
+function OwnerGuard({ children }: { children: React.ReactNode }) {
   const { profile, loading } = useSession();
   if (loading) return <Boot />;
   if (!profile) return <Navigate to="/login" replace />;
   if (profile.mustChangePin) return <Navigate to="/change-pin" replace />;
   if (profile.role !== "owner") return <Navigate to="/" replace />;
-  return <Shell theme={theme} onToggleTheme={onToggleTheme} festive={festive} onToggleFestive={onToggleFestive}>{children}</Shell>;
+  return <Shell>{children}</Shell>;
 }
 
 function LoginGate({ register = false }: { register?: boolean }) {
@@ -306,52 +246,71 @@ function ChangePinRoute() {
   return <ChangePin />;
 }
 
-export default function App() {
-  const [theme, setTheme] = useState<AppTheme>(readInitialTheme);
-  const [festive, setFestive] = useState<boolean>(readInitialFestive);
+function TerminalApp() {
+  const { serverNow } = useSession();
+  const [theme, setTheme] = useState(readTheme);
+  const [festive, setFestive] = useState(() => readFestive(serverNow()));
+
+  useLayoutEffect(() => {
+    paintAppearance(theme, festive);
+  }, [theme, festive]);
+
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", theme === "light" ? "#f4f6f9" : "#0d1014");
-  }, [theme]);
-  useEffect(() => {
-    document.documentElement.dataset.festive = festive ? "on" : "off";
-  }, [festive]);
+    let timer: number;
+    const sync = () => {
+      window.clearTimeout(timer);
+      const now = serverNow();
+      setTheme(readTheme());
+      setFestive(readFestive(now));
+      timer = window.setTimeout(sync, seasonAt(now).untilMidnight + 40);
+    };
+    const storage = (e: StorageEvent) => {
+      if (!e.key || e.key === THEME_KEY || e.key === FESTIVE_KEY) sync();
+    };
+    sync();
+    window.addEventListener("storage", storage);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("storage", storage);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, [serverNow]);
 
   const toggleTheme = () => {
-    setTheme((prev) => {
-      const next: AppTheme = prev === "light" ? "studio" : "light";
-      localStorage.setItem(THEME_KEY, next);
-      return next;
-    });
+    const next = theme === "light" ? "studio" : "light";
+    localStorage.setItem(THEME_KEY, next);
+    setTheme(next);
   };
   const toggleFestive = () => {
-    setFestive((prev) => {
-      const next = !prev;
-      localStorage.setItem(FESTIVE_KEY, next ? "on" : "off");
-      document.documentElement.dataset.festive = next ? "on" : "off";
-      return next;
-    });
+    const next = !festive;
+    // При возврате к сезонному варианту снова меняем оформление по календарю.
+    if (next === seasonAt(serverNow()).active) localStorage.removeItem(FESTIVE_KEY);
+    else localStorage.setItem(FESTIVE_KEY, next ? "on" : "off");
+    setFestive(next);
   };
 
   return (
-    <SessionProvider>
-      {festive && <FestiveSnow />}
+    <AppearanceContext.Provider value={{ theme, festive, toggleTheme, toggleFestive }}>
       <UpdateNotice />
       <Routes>
         <Route path="/login" element={<LoginGate />} />
         <Route path="/register" element={<LoginGate register />} />
         <Route path="/change-pin" element={<ChangePinRoute />} />
-        <Route path="/" element={<Guard theme={theme} onToggleTheme={toggleTheme} festive={festive} onToggleFestive={toggleFestive}><Terminal /></Guard>} />
-        <Route path="/debts" element={<Guard theme={theme} onToggleTheme={toggleTheme} festive={festive} onToggleFestive={toggleFestive}><Debts /></Guard>} />
-        <Route path="/reports" element={<OwnerGuard theme={theme} onToggleTheme={toggleTheme} festive={festive} onToggleFestive={toggleFestive}><Reports /></OwnerGuard>} />
-        <Route path="/equipment" element={<OwnerGuard theme={theme} onToggleTheme={toggleTheme} festive={festive} onToggleFestive={toggleFestive}><Equipment /></OwnerGuard>} />
-        <Route path="/audit" element={<OwnerGuard theme={theme} onToggleTheme={toggleTheme} festive={festive} onToggleFestive={toggleFestive}><Audit /></OwnerGuard>} />
-        <Route path="/people" element={<OwnerGuard theme={theme} onToggleTheme={toggleTheme} festive={festive} onToggleFestive={toggleFestive}><People /></OwnerGuard>} />
-        <Route path="/backups" element={<OwnerGuard theme={theme} onToggleTheme={toggleTheme} festive={festive} onToggleFestive={toggleFestive}><Backups /></OwnerGuard>} />
+        <Route path="/" element={<Guard><Terminal /></Guard>} />
+        <Route path="/debts" element={<Guard><Debts /></Guard>} />
+        <Route path="/reports" element={<OwnerGuard><Reports /></OwnerGuard>} />
+        <Route path="/equipment" element={<OwnerGuard><Equipment /></OwnerGuard>} />
+        <Route path="/audit" element={<OwnerGuard><Audit /></OwnerGuard>} />
+        <Route path="/people" element={<OwnerGuard><People /></OwnerGuard>} />
+        <Route path="/backups" element={<OwnerGuard><Backups /></OwnerGuard>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <Toaster position="top-center" theme={theme === "light" ? "light" : "dark"} />
-    </SessionProvider>
+    </AppearanceContext.Provider>
   );
+}
+
+export default function App() {
+  return <SessionProvider><TerminalApp /></SessionProvider>;
 }
